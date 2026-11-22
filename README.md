@@ -21,7 +21,7 @@
 
 <br>
 
-[Características](#caracteristicas) · [Arquitectura](#arquitectura) · [Cerebro del stock](#stock) · [Instalación](#instalacion) · [Manual del sistema](MANUAL.md) · [Seguridad](#seguridad) · [Roadmap](#roadmap)
+[Características](#caracteristicas) · [Arquitectura](#arquitectura) · [Cerebro del stock](#stock) · [Instalación](#instalacion) · [Manual del sistema](MANUAL.md) · [PDF](MANUAL.pdf) · [Seguridad](#seguridad) · [Roadmap](#roadmap)
 
 </div>
 
@@ -201,7 +201,7 @@ Las **adiciones** (aloe, fibra, té herbal…) funcionan aparte: precio, **stock
 <a id="instalacion"></a>
 ## Instalación
 
-> ¿Solo quieres usarlo o administrarlo? Consulta el **[Manual del sistema](MANUAL.md)**, con la operación diaria, la impresora, el mantenimiento y la solución de problemas.
+> ¿Solo quieres usarlo o administrarlo? Consulta el **[Manual del sistema](MANUAL.md)** o descárgalo en **[PDF](MANUAL.pdf)**, con la operación diaria, la impresora, el mantenimiento y la solución de problemas.
 
 ### Paso 1: Requisitos
 

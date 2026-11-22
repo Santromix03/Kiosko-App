@@ -6,7 +6,7 @@ from PyInstaller.utils.hooks import collect_all
 # Ponlo en False cuando compruebes que todo funciona (oculta la ventana negra en Windows).
 CONSOLE = True
 
-datas = [('assets', 'assets'), ('ui/common/styles.qss', 'ui/common'), ('MANUAL.md', '.')]
+datas = [('assets', 'assets'), ('ui/common/styles.qss', 'ui/common'), ('MANUAL.md', '.'), ('MANUAL.pdf', '.')]
 binaries = []
 hiddenimports = []
 
