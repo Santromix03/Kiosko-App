@@ -86,6 +86,9 @@ jobs:
           path: |
             dist/*.zip
             dist/*.tar.gz
+          # Los paquetes solo se necesitan hasta que el job `release` los sube.
+          # Con 1 día se evita llenar la cuota de almacenamiento de Actions.
+          retention-days: 1
 
   release:
     needs: build

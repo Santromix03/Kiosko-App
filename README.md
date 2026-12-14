@@ -337,6 +337,8 @@ Kiosko/
 
 Las instalaciones empaquetadas en Linux/Raspberry Pi buscan releases nuevos en GitHub (`Santromix03/Kiosko-App`) en segundo plano, validan su integridad con `SHA256SUMS.txt`, cambian de versión de forma atómica y hacen **rollback automático** si la versión nueva falla al arrancar.
 
+> **Requisito:** el repositorio debe ser **público**. La API de releases y los assets se consultan sin token; si el repositorio es privado, GitHub responde `404` y ninguna Pi verá actualizaciones.
+
 ### Estructura en la Pi (`$HOME/Kiosko`)
 
 ```text
@@ -344,11 +346,13 @@ $HOME/Kiosko/
 ├── .env                  ← configuración del local (nunca se sobrescribe)
 ├── cache/                ← imágenes en caché
 ├── tickets/              ← tickets en modo file
-├── logs/updater.log      ← registro discreto de actualizaciones
+├── logs/
+│   ├── kiosko.log        ← errores de la app y tareas en segundo plano
+│   └── updater.log       ← registro discreto de actualizaciones
 ├── releases/
-│   ├── v1.7.0/           ← versión anterior (respaldo para rollback)
-│   └── v1.8.0/           ← versión nueva
-├── current -> releases/v1.8.0   ← enlace simbólico atómico
+│   ├── v1.8.0/           ← versión anterior (respaldo para rollback)
+│   └── v1.8.1/           ← versión nueva
+├── current -> releases/v1.8.1   ← enlace simbólico atómico
 ├── staging/              ← descargas temporales y paquetes verificados
 └── update_state.json     ← ETag de GitHub, versión pendiente y versiones fallidas
 ```
@@ -367,7 +371,19 @@ Los accesos directos del escritorio y del autoarranque apuntan siempre a `$HOME/
 
 ### Instalación inicial en una Raspberry Pi
 
-Las Pi con versiones anteriores a esta función se actualizan a mano una única vez:
+Las Pi con versiones anteriores a esta función se actualizan a mano una única vez.
+
+**Con el paquete del release** (ya incluye el instalador):
+
+```bash
+tar -xzf ~/Descargas/Kiosko-vX.Y.Z-linux-arm64.tar.gz
+cd ~/Descargas/Kiosko-vX.Y.Z-linux-arm64
+chmod +x instalar_pi.sh
+./instalar_pi.sh
+nano "$HOME/Kiosko/.env"
+```
+
+**Desde el repositorio:**
 
 ```bash
 chmod +x deploy/instalar_pi.sh
@@ -389,12 +405,24 @@ chmod +x deploy/instalar_pi.sh
 ./deploy/instalar_pi.sh ~/Descargas/Kiosko-vNUEVA-linux-arm64.tar.gz
 ```
 
+Si prefieres usar el instalador que viene dentro del paquete nuevo:
+
+```bash
+cd ~/Descargas/Kiosko-vNUEVA-linux-arm64
+chmod +x instalar_pi.sh
+./instalar_pi.sh
+```
+
 ### Rollback manual
 
 ```bash
 ls -1 "$HOME/Kiosko/releases"
 ln -sfn releases/vX.Y.Z "$HOME/Kiosko/current"
 ```
+
+> Cierra la app antes de cambiar el enlace (panel oculto → **Salir del kiosco**) y vuelve a abrirla con `$HOME/Kiosko/iniciar_kiosko.sh`.
+>
+> Si el release malo sigue publicado, la Pi podría volver a actualizarse. Retíralo en GitHub (bórralo o márcalo como *Pre-release*) o añade su versión a `failed_versions` en `$HOME/Kiosko/update_state.json`.
 
 ### ¿Qué pasa si publicas un release malo?
 
@@ -404,11 +432,33 @@ ln -sfn releases/vX.Y.Z "$HOME/Kiosko/current"
 
 ### Modos de prueba sin efectos
 
+Con la app instalada:
+
+```bash
+"$HOME/Kiosko/current/Kiosko" --check-update
+"$HOME/Kiosko/current/Kiosko" --dry-run-update
+```
+
+Con un release recién descomprimido (sin instalar):
+
 ```bash
 ./Kiosko --check-update
 ./Kiosko --dry-run-update
 ./Kiosko --dry-run-update --api-base http://127.0.0.1:8765
 ```
+
+`--check-update` solo consulta GitHub. `--dry-run-update` descarga, verifica el SHA256 y extrae en una carpeta temporal, pero **no** toca `current` ni reinicia nada.
+
+### Pruebas automáticas
+
+```bash
+export QT_QPA_PLATFORM=offscreen          # Windows PowerShell: $env:QT_QPA_PLATFORM="offscreen"
+python -m tests.test_version_and_check
+python -m tests.test_download_and_verify
+python -m tests.test_apply_and_rollback
+```
+
+Las tres usan servidores HTTP locales y carpetas temporales: no necesitan GitHub, impresora ni Bluetooth.
 
 ---
 
@@ -424,6 +474,9 @@ ln -sfn releases/vX.Y.Z "$HOME/Kiosko/current"
 
 > [!WARNING]
 > Nunca pongas la clave `service_role` en el código, en el `.env` de la app ni en el repositorio.
+
+> [!IMPORTANT]
+> La actualización automática verifica **SHA256**, lo que protege contra descargas corruptas o manipuladas en tránsito, pero **no** contra una cuenta de GitHub comprometida: quien controle el repositorio podría subir un binario alterado y recalcular `SHA256SUMS.txt`. Activa 2FA, protege los tags `v*` y, si necesitas más garantía, firma `SHA256SUMS.txt` con una clave offline (Ed25519/minisign) y verifícala con una clave pública incluida en la app.
 
 ---
 
@@ -474,6 +527,33 @@ Faltan archivos en `assets/icons/` o `assets/fonts/`. Los productos sin foto mue
 
 </details>
 
+<details>
+<summary><b>La app no detecta actualizaciones</b></summary>
+
+<br>
+
+Revisa `$HOME/Kiosko/logs/updater.log`. Si dice `HTTP 404`, el repositorio está privado o el nombre en `AUTO_UPDATE_REPO` es incorrecto. Si dice `rate_limited`, espera a que GitHub reinicie la cuota. Si dice `no_release`, todavía no hay un release estable publicado.
+
+</details>
+
+<details>
+<summary><b>El paquete se rechaza por SHA256</b></summary>
+
+<br>
+
+La descarga llegó incompleta o el `SHA256SUMS.txt` no corresponde al archivo. La app no extrae ni ejecuta nada en ese caso. Vuelve a intentarlo y, si sigue, vuelve a publicar el release con sus assets y sumas generadas por el workflow.
+
+</details>
+
+<details>
+<summary><b>El release falla al publicarse en GitHub Actions</b></summary>
+
+<br>
+
+Si el error es `Artifact storage quota has been hit`, borra artefactos viejos en **Actions → Artifacts** o deja que expire la retención de 1 día que trae el workflow. Los builds pueden haber terminado bien; lo que falla es la subida de artefactos.
+
+</details>
+
 ---
 
 <a id="roadmap"></a>
@@ -488,6 +568,7 @@ Faltan archivos en `assets/icons/` o `assets/fonts/`. Los productos sin foto mue
 - [x] **Observaciones opcionales** por producto con teclado táctil, impresas en el ticket
 - [x] **Detalle del pedido a pantalla completa**, con cantidades y su X para volver
 - [x] Ticket con **encabezados de categoría** y más espacio antes del corte
+- [x] **Actualización automática** desde GitHub Releases, con SHA256 y rollback
 - [x] Panel de administración web (repositorio aparte)
 - [ ] Impresión en **impresora térmica ESC/POS** desde la Pi
 - [ ] **Modo kiosco**: pantalla completa y reinicio del pedido por inactividad

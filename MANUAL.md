@@ -4,8 +4,8 @@
 
 | Dato | Valor |
 |---|---|
-| Versión del sistema | **1.7.0** |
-| Fecha de actualización | 22 de noviembre de 2026 |
+| Versión del sistema | **1.8.1** |
+| Fecha de actualización | 13 de diciembre de 2026 |
 | Aplicación del kiosco | Python + PySide6 (Raspberry Pi) |
 | Base de datos | Supabase (PostgreSQL) |
 | Panel administrativo | Repositorio aparte: [Santromix03/kiosko-admin](https://github.com/Santromix03/kiosko-admin) |
@@ -198,7 +198,7 @@ sudo usermod -aG bluetooth $USER
 3. Descomprímelo:
 
 ```bash
-tar -xzf Kiosko-v1.7.0-linux-arm64.tar.gz
+tar -xzf Kiosko-v1.8.1-linux-arm64.tar.gz
 ```
 
 ### 5.3 Ejecutar el instalador
@@ -206,7 +206,7 @@ tar -xzf Kiosko-v1.7.0-linux-arm64.tar.gz
 Entra a la carpeta descomprimida y ejecuta:
 
 ```bash
-cd Kiosko-v1.7.0-linux-arm64
+cd Kiosko-v1.8.1-linux-arm64
 chmod +x instalar_pi.sh
 ./instalar_pi.sh
 ```
@@ -215,13 +215,29 @@ chmod +x instalar_pi.sh
 
 El instalador hace automáticamente:
 
-1. Copia la aplicación a `~/Kiosko`.
-2. Crea el `.env` desde la plantilla si no existe.
-3. Activa `KIOSK_FULLSCREEN=1`.
+1. Instala la versión en `~/Kiosko/releases/<tag>`.
+2. Apunta `~/Kiosko/current` al release nuevo mediante un enlace simbólico.
+3. Conserva `.env`, `cache/`, `tickets/` y `logs/` en `~/Kiosko`.
 4. Crea el lanzador `~/Kiosko/iniciar_kiosko.sh`.
 5. Registra el arranque automático en `~/.config/autostart/kiosko.desktop`.
 6. Verifica que tu usuario esté en el grupo `bluetooth`.
 7. Configura la pantalla para que no se apague ni entre en reposo.
+
+La estructura final queda así:
+
+```text
+~/Kiosko/
+├── .env
+├── cache/
+├── tickets/
+├── logs/
+├── releases/
+│   └── v1.8.1/          ← app instalada
+├── current -> releases/v1.8.1
+└── staging/
+```
+
+El lanzador y el acceso directo usan siempre `~/Kiosko/current/Kiosko`, así que siguen funcionando después de cada actualización.
 
 ### 5.4 Configurar las credenciales
 
@@ -267,7 +283,7 @@ Al encender, la app abre sola en pantalla completa y muestra el **login de emple
 ### 5.7 Desinstalar
 
 ```bash
-cd ~/Kiosko
+cd ~/Descargas/Kiosko-vX.Y.Z-linux-arm64   # o ~/Kiosko/releases/vX.Y.Z
 ./instalar_pi.sh --desinstalar
 ```
 
@@ -321,7 +337,7 @@ En el `.env`:
 PRINTER_MODE=file
 ```
 
-Los tickets se guardan como PNG en la carpeta `tickets/` del proyecto o junto al ejecutable.
+Los tickets se guardan como PNG en la carpeta persistente `tickets/` (`~/Kiosko/tickets/` en la Pi, fuera de `releases/`).
 
 ### 6.5 Pruebas automáticas
 
@@ -336,6 +352,9 @@ $env:QT_QPA_PLATFORM="offscreen"
 .\venv\Scripts\python.exe test_scroll_productos.py
 .\venv\Scripts\python.exe test_sesiones.py
 .\venv\Scripts\python.exe test_roles_turnos.py
+.\venv\Scripts\python.exe -m tests.test_version_and_check
+.\venv\Scripts\python.exe -m tests.test_download_and_verify
+.\venv\Scripts\python.exe -m tests.test_apply_and_rollback
 ```
 
 En Linux:
@@ -349,7 +368,12 @@ python test_ticket_categorias.py
 python test_scroll_productos.py
 python test_sesiones.py
 python test_roles_turnos.py
+python -m tests.test_version_and_check
+python -m tests.test_download_and_verify
+python -m tests.test_apply_and_rollback
 ```
+
+Las tres pruebas de `tests/` usan servidores HTTP locales y carpetas temporales: no necesitan GitHub, impresora ni Bluetooth.
 
 Algunas pruebas intentan conectarse a Supabase y pueden mostrar un error de red al final; lo importante es que impriman `OK`.
 
@@ -359,10 +383,10 @@ Algunas pruebas intentan conectarse a Supabase y pueden mostrar un error de red 
 
 ### 7.1 Archivo `.env`
 
-El archivo `.env` vive **junto al ejecutable**:
+El archivo `.env` vive en la carpeta persistente de la instalación:
 
 - Desarrollo: en la raíz del proyecto.
-- Producción: en `~/Kiosko/.env`.
+- Producción: en `~/Kiosko/.env` (nunca dentro de `releases/`, para que no se pierda al actualizar).
 
 | Variable | Obligatoria | Descripción |
 |---|---|---|
@@ -376,6 +400,13 @@ El archivo `.env` vive **junto al ejecutable**:
 | `PAPER_MM` | No | Ancho del papel: `58` (por defecto) u `80` |
 | `TICKET_HEADER` | No | Líneas extra del encabezado, separadas por `|` |
 | `TICKET_WIDTH` | No | Se conserva por compatibilidad; el ancho real se toma de `PAPER_MM` |
+| `AUTO_UPDATE_ENABLED` | No | `true` / `false`. Por defecto `true` |
+| `AUTO_UPDATE_INTERVAL_HOURS` | No | Cada cuántas horas buscar releases. Por defecto `6` |
+| `AUTO_UPDATE_WINDOW` | No | Ventana `HH:MM-HH:MM` (ej. `02:00-05:00`). Vacía = basta la inactividad |
+| `AUTO_UPDATE_IDLE_MINUTES` | No | Minutos sin interacción y con carrito vacío. Por defecto `10` |
+| `AUTO_UPDATE_PRERELEASE` | No | `true` para aceptar pre-releases. Por defecto `false` |
+| `AUTO_UPDATE_REPO` | No | Repositorio de GitHub. Por defecto `Santromix03/Kiosko-App` |
+| `AUTO_UPDATE_API_BASE` | No | Solo pruebas: URL base de la API (ej. un servidor local) |
 
 ### 7.2 Ejemplo completo
 
@@ -391,6 +422,12 @@ PRINTER_CHANNEL=
 PAPER_MM=58
 
 TICKET_HEADER=NIT 000.000.000-0|Calle 00 #00-00
+
+AUTO_UPDATE_ENABLED=true
+AUTO_UPDATE_INTERVAL_HOURS=6
+AUTO_UPDATE_WINDOW=
+AUTO_UPDATE_IDLE_MINUTES=10
+AUTO_UPDATE_PRERELEASE=false
 ```
 
 ### 7.3 Panel oculto de la impresora
@@ -809,7 +846,7 @@ rm -f ~/Kiosko/tickets/*.png
 - Descargar un respaldo de la base de datos desde Supabase.
 - Revisar cuentas de empleados activas.
 - Revisar precios y recetas.
-- Actualizar la app si hay un release nuevo.
+- Revisar `logs/updater.log` y el espacio libre en disco.
 - Revisar los logs de errores.
 
 ### 12.4 Respaldos
@@ -832,29 +869,75 @@ cp ~/Kiosko/.env ~/kiosko.env.bak
 
 ### 12.5 Actualizar la app
 
-1. Descarga el nuevo release `linux-arm64`.
-2. Descomprímelo.
-3. Ejecuta el instalador apuntando a la carpeta nueva:
+#### Automática (recomendada)
+
+Los paquetes de Linux/Raspberry Pi se actualizan solos desde GitHub Releases:
+
+1. Al iniciar y cada `AUTO_UPDATE_INTERVAL_HOURS` horas (6 por defecto) consultan el último release.
+2. Si hay una versión mayor, descargan el paquete de `linux-arm64`, comprueban el SHA256 y lo preparan en `~/Kiosko/staging/`.
+3. La actualización se aplica **solo** si el carrito está vacío, no hay un pedido ni un ticket en pantalla, y pasaron `AUTO_UPDATE_IDLE_MINUTES` minutos sin interacción (10 por defecto). Si configuras `AUTO_UPDATE_WINDOW`, además debe estar dentro de esa franja.
+4. Cambia `~/Kiosko/current` al release nuevo, abre la versión nueva y espera la confirmación de arranque. Si no arranca, vuelve sola a la versión anterior.
+
+> El repositorio debe ser **público** para que la Pi consulte la API sin token. Si es privado, no habrá actualizaciones automáticas.
+
+No se muestra nada al cliente. Todo queda registrado en `~/Kiosko/logs/updater.log`.
+
+#### Manual (primera instalación o emergencia)
+
+1. Descarga el release `linux-arm64` nuevo.
+2. Descomprímelo y ejecuta:
 
 ```bash
-./instalar_pi.sh /ruta/a/Kiosko-vX.Y.Z-linux-arm64
+cd ~/Descargas/Kiosko-vX.Y.Z-linux-arm64
+chmod +x instalar_pi.sh
+./instalar_pi.sh
 ```
 
-4. El instalador **respeta el `.env` existente**.
-5. Si el release incluye cambios de base de datos, ejecuta los SQL indicados en las notas del release.
-6. Reinicia la Pi.
+3. El instalador **respeta `.env`, `cache/`, `tickets/` y `logs/`**.
+4. Si el release incluye cambios de base de datos, ejecuta los SQL indicados en las notas del release.
+5. Reinicia la Pi si quieres validar el arranque completo.
+
+#### Migrar una instalación plana anterior
+
+Si hoy corres la app desde `~/Descargas/Kiosko-vX.Y.Z-linux-arm64` (con `.env`, `cache/` o `tickets/` dentro):
+
+```bash
+mkdir -p "$HOME/Kiosko/cache" "$HOME/Kiosko/tickets" "$HOME/Kiosko/logs"
+cp -a ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/.env "$HOME/Kiosko/.env"
+[ -d ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/cache ] && cp -a ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/cache/. "$HOME/Kiosko/cache/"
+[ -d ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/tickets ] && cp -a ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/tickets/. "$HOME/Kiosko/tickets/"
+```
+
+Después instala el release nuevo con `instalar_pi.sh`. La primera vez hay que hacerlo a mano; a partir de ahí las actualizaciones son automáticas.
+
+#### Rollback manual
+
+```bash
+ls -1 "$HOME/Kiosko/releases"
+ln -sfn releases/vX.Y.Z "$HOME/Kiosko/current"
+```
+
+Cierra la app antes (panel oculto → **Salir del kiosco**) y vuelve a abrirla.
+
+#### Si publicaste un release malo
+
+- **Antes de que lo descarguen:** bórralo de GitHub Releases o márcalo como *Pre-release* (con `AUTO_UPDATE_PRERELEASE=false`).
+- **Si ya se descargó y no arranca:** el rollback automático vuelve a la versión anterior y bloquea esa versión.
+- **Si ya arrancó pero funciona mal:** publica un release nuevo con el arreglo (ej. `v1.8.2`) o haz rollback manual y retira el release malo.
 
 ### 12.6 Logs
 
 | Archivo | Ubicación | Contenido |
 |---|---|---|
-| `kiosko.log` | Junto al ejecutable (`~/Kiosko/kiosko.log`) | Errores de red, Supabase y tareas en segundo plano |
+| `kiosko.log` | `~/Kiosko/logs/kiosko.log` | Errores de red, Supabase y tareas en segundo plano |
+| `updater.log` | `~/Kiosko/logs/updater.log` | Versión detectada, descarga, SHA256, aplicación, rollback y errores |
 | `kiosko_salida.log` | `~/kiosko_salida.log` | Salida estándar del lanzador automático |
 
 Ver las últimas líneas:
 
 ```bash
-tail -n 50 ~/Kiosko/kiosko.log
+tail -n 50 ~/Kiosko/logs/kiosko.log
+tail -n 50 ~/Kiosko/logs/updater.log
 tail -n 50 ~/kiosko_salida.log
 ```
 
@@ -874,7 +957,7 @@ La app las vuelve a descargar al iniciar.
 
 | Síntoma | Causa probable | Solución |
 |---|---|---|
-| *No se encontró el archivo .env* | Falta `.env` o está en otra carpeta | Créalo junto al ejecutable con `SUPABASE_URL` y `SUPABASE_ANON_KEY` |
+| *No se encontró el archivo .env* | Falta `.env` o está en otra carpeta | Créalo en `~/Kiosko/.env` con `SUPABASE_URL` y `SUPABASE_ANON_KEY` |
 | **PGRST125 · Invalid path** | `SUPABASE_URL` incluye `/rest/v1` o barra final | Usa solo `https://TU-PROYECTO.supabase.co` |
 | *No se pudo cargar el menú* | Esquema incompleto, sin internet o claves malas | Revisa SQL, red y `.env` |
 | No aparecen categorías | Categorías inactivas o sin productos | Actívalas en el panel |
@@ -899,6 +982,10 @@ La app las vuelve a descargar al iniciar.
 | *No se pudieron leer los tickets* | Sin internet o RPC faltante | Revisa red y SQL |
 | Error `Failed building wheel for PyYAML` | Se intentó instalar `python-escpos` en Windows | Instala esa librería solo en la Pi, si la necesitas |
 | La app no abre al encender | Falta autostart | Reinstala con `instalar_pi.sh` |
+| La app no detecta actualizaciones | Repo privado, sin internet, límite de GitHub o sin release estable | Revisa `logs/updater.log`. `HTTP 404` = repo privado; `rate_limited` = espera; `no_release` = aún no hay release |
+| El paquete se rechaza por SHA256 | Descarga incompleta o sumas que no corresponden | La app no extrae ni ejecuta nada; reintenta y vuelve a publicar el release |
+| La actualización no se aplica | Carrito con ítems, modal abierto, poca inactividad o fuera de la ventana | Espera a que el kiosco quede inactivo; revisa `AUTO_UPDATE_*` y el log |
+| El release falla en GitHub Actions | Cuota de artefactos agotada | Borra artefactos viejos; el workflow ya usa retención de 1 día |
 | El teclado del sistema aparece | IME de Qt activo | La app lo desactiva sola; revisa variables `QT_IM_MODULE` |
 
 ### 13.1 Diagnóstico rápido
@@ -912,7 +999,13 @@ ping -c 3 supabase.co
 **¿La app escribe logs?**
 
 ```bash
-tail -n 50 ~/Kiosko/kiosko.log
+tail -n 50 ~/Kiosko/logs/kiosko.log
+```
+
+**¿Qué pasó con la última actualización?**
+
+```bash
+tail -n 50 ~/Kiosko/logs/updater.log
 ```
 
 **¿La impresora está emparejada?**
@@ -1047,6 +1140,11 @@ Kiosko-App/
 | `test_scroll_productos.py` | Deslizamiento sin agregar productos por error |
 | `test_sesiones.py` | Flujo completo de sesión |
 | `test_roles_turnos.py` | Roles y turnos con Supabase simulado |
+| `tests/test_version_and_check.py` | Semver, pre-releases, ETag/304, 404, límite de cuota y JSON inválido |
+| `tests/test_download_and_verify.py` | Descarga `.part`, reintentos, espacio en disco, SHA256 y extracción segura |
+| `tests/test_apply_and_rollback.py` | Swap atómico de `current`, healthcheck, rollback, ventana horaria y poda de releases |
+
+Las pruebas de `tests/` se ejecutan desde la raíz del proyecto con `python -m tests.test_...`. Usan servidores HTTP locales y carpetas temporales: no necesitan GitHub, impresora ni Bluetooth.
 
 ### 15.5 Compilar el ejecutable
 
@@ -1055,6 +1153,8 @@ pyinstaller kiosko.spec --clean --noconfirm
 ```
 
 El resultado queda en `dist/Kiosko/`.
+
+La versión que muestra la app se toma del archivo `VERSION` (lo inyecta el workflow al publicar) o, en desarrollo, del tag de Git más cercano. Si no hay ninguno, muestra `0.0.0-dev`.
 
 ### 15.6 Publicar un release
 
@@ -1071,7 +1171,20 @@ git push origin vX.Y.Z
    - `windows-x64`
    - `linux-x64`
    - `linux-arm64`
-4. Al terminar, el release queda publicado con los tres archivos.
+4. El job `release` publica los tres paquetes y el archivo **`SHA256SUMS.txt`** con el que las Pi verifican cada descarga.
+5. Los artefactos intermedios de Actions se conservan solo 1 día (`retention-days: 1`) para no agotar la cuota de almacenamiento.
+6. Cada paquete incluye el manual (`MANUAL.md`, `MANUAL.pdf`), `instalar_pi.sh` y `kiosko.desktop`, así que se puede instalar sin clonar el repositorio.
+
+> El repositorio debe ser **público**: la API de releases se consulta sin token. Un repositorio privado responde `404` y las Pi nunca verán actualizaciones.
+
+**Probarlo antes de publicar:**
+
+```bash
+./Kiosko --check-update
+./Kiosko --dry-run-update
+```
+
+`--check-update` solo consulta la API. `--dry-run-update` descarga, verifica el SHA256 y extrae en una carpeta temporal, pero no toca `current`.
 
 ### 15.7 Dependencias
 
@@ -1102,6 +1215,9 @@ Pillow
 - [ ] Categorías y productos visibles.
 - [ ] Impresora emparejada y probada.
 - [ ] Ticket de prueba impreso correctamente.
+- [ ] `AUTO_UPDATE_ENABLED=true` y `AUTO_UPDATE_*` revisados en `.env`.
+- [ ] Repositorio público y `--check-update` detecta el release vigente.
+- [ ] `--dry-run-update` descarga y verifica el SHA256 sin errores.
 - [ ] Reinicio de la Pi y arranque automático verificado.
 
 ### 16.2 Antes de abrir al público
@@ -1114,6 +1230,8 @@ Pillow
 - [ ] Impresora con papel suficiente.
 - [ ] Ticket de prueba con categorías y sin corte.
 - [ ] Pantalla limpia y calibrada.
+- [ ] `logs/updater.log` sin errores recientes.
+- [ ] Espacio libre suficiente en la SD (`df -h`).
 
 ### 16.3 Cierre del día
 
@@ -1123,6 +1241,15 @@ Pillow
 - [ ] Impresora apagada.
 - [ ] Pi apagada correctamente o dejada encendida.
 - [ ] Novedades anotadas para el administrador.
+
+### 16.4 Después de una actualización
+
+- [ ] `~/Kiosko/current` apunta al release nuevo (`readlink -f ~/Kiosko/current`).
+- [ ] `logs/updater.log` muestra la descarga, el SHA256 y el cambio de versión.
+- [ ] `.env`, `cache/`, `tickets/` y `logs/` siguen intactos.
+- [ ] La app abre, el menú carga y se imprime un ticket de prueba.
+- [ ] La versión aparece en el panel de administración.
+- [ ] Si algo falla: rollback manual desde `~/Kiosko/releases` y retirar el release malo.
 
 ---
 
@@ -1143,6 +1270,9 @@ Pillow
 | **Ticket** | Comprobante impreso con número de pedido y total |
 | **Turno** | Periodo de trabajo de un empleado |
 | **Anon key** | Clave pública de Supabase para la app |
+| **Release** | Versión empaquetada y publicada en GitHub con sus archivos |
+| **SHA256** | Huella digital que confirma que el paquete descargado no se alteró |
+| **Rollback** | Volver automáticamente a la versión anterior si la nueva falla |
 
 ---
 
@@ -1153,4 +1283,4 @@ Pillow
 - **Panel administrativo:** <https://github.com/Santromix03/kiosko-admin>
 - **Responsable:** Santromix03 y el equipo
 
-> Este manual corresponde a la versión **1.7.0**. Si actualizas el sistema, revisa las notas del release por si cambió algún paso de instalación o algún SQL.
+> Este manual corresponde a la versión **1.8.1**. Si actualizas el sistema, revisa las notas del release por si cambió algún paso de instalación o algún SQL.

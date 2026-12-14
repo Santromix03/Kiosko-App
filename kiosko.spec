@@ -8,6 +8,9 @@ from PyInstaller.utils.hooks import collect_all
 CONSOLE = True
 
 datas = [('assets', 'assets'), ('ui/common/styles.qss', 'ui/common'), ('MANUAL.md', '.'), ('MANUAL.pdf', '.')]
+# El paquete descargable debe poder instalarse solo: lleva el instalador y la
+# plantilla del acceso directo junto al ejecutable.
+datas += [('deploy/instalar_pi.sh', '.'), ('deploy/kiosko.desktop', '.')]
 if Path('VERSION').exists():
     datas.append(('VERSION', '.'))
 binaries = []

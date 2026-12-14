@@ -34,6 +34,13 @@ while i < len(lines) and lines[i].startswith("|"):
         meta_rows.append(cells)
     i += 1
 
+# la versión se lee de la tabla del manual para no quedar desincronizada
+version = next(
+    (value for key, value in meta_rows if key.lower().startswith("versión")),
+    "",
+).strip("* ")
+version_label = f"v{version}" if version else ""
+
 # quita el H1, el subtítulo y la tabla de metadatos del cuerpo
 body_lines = []
 skip_until = i
@@ -297,7 +304,7 @@ cover = f"""
   <p class="sub">{html.escape(subtitle)}</p>
   <div class="rule"></div>
   <table>{cover_rows}</table>
-  <div class="foot">Manual del sistema · Kiosko v1.7.0</div>
+  <div class="foot">Manual del sistema · Kiosko {version_label}</div>
 </section>
 """
 
@@ -361,12 +368,12 @@ if pymupdf is not None:
     doc.set_metadata({
         "title": "Manual del sistema · Kiosko",
         "author": "Santromix03",
-        "subject": "Manual de operación, instalación y mantenimiento · Kiosko v1.7.0",
+        "subject": f"Manual de operación, instalación y mantenimiento · Kiosko {version_label}",
         "keywords": "Kiosko, manual, Raspberry Pi, Supabase, tickets, impresora",
         "creator": "Kiosko",
     })
     total = doc.page_count
-    footer = "Manual del sistema · Kiosko v1.7.0"
+    footer = f"Manual del sistema · Kiosko {version_label}"
     size = 7.6
     for index, page in enumerate(doc):
         if index == 0:

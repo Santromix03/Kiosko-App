@@ -3,6 +3,7 @@
 # ║  CAFEMAFE KIOSKO — instalador para Raspberry Pi              ║
 # ║                                                              ║
 # ║  Uso:                                                        ║
+# ║    ./instalar_pi.sh                                          ║
 # ║    ./instalar_pi.sh [archivo.tar.gz | carpeta_del_release]   ║
 # ║    ./instalar_pi.sh --desinstalar                            ║
 # ║                                                              ║
@@ -49,7 +50,8 @@ fi
 # ---- Validaciones ------------------------------------------------------------
 [[ $EUID -eq 0 ]] && die "No lo corras como root/sudo: se instala en tu carpeta personal."
 
-SRC="${1:-$PWD/Kiosko}"
+# Sin argumentos se usa la carpeta actual (la del release descomprimido).
+SRC="${1:-$PWD}"
 APP_DIR="$HOME/Kiosko"
 RELEASES_DIR="$APP_DIR/releases"
 banner
@@ -58,25 +60,54 @@ echo
 
 mkdir -p "$RELEASES_DIR" "$APP_DIR/cache" "$APP_DIR/tickets" "$APP_DIR/logs" "$APP_DIR/staging"
 
+# ---- Nombre de versión a partir del paquete o carpeta ------------------------
+# Kiosko-v1.8.1-linux-arm64 -> v1.8.1 (también con pre-release: v1.9.0-rc.1).
+tag_from_name() {
+    local name
+    name="$(basename "$1")"
+    name="${name#Kiosko-}"
+    name="${name%-linux-arm64}"
+    name="${name%-linux-x64}"
+    name="${name%-windows-x64}"
+    printf '%s' "$name"
+}
+
+# Evita borrar la carpeta desde la que se está ejecutando el instalador.
+same_dir() {
+    [ -d "$1" ] && [ -d "$2" ] && \
+        [ "$(cd "$1" && pwd -P)" = "$(cd "$2" && pwd -P)" ]
+}
+
 # ---- 1) Desempaquetar / copiar en $HOME/Kiosko/releases/<tag> ----------------
 if [ -f "$SRC" ]; then
+    case "$SRC" in
+        *.tar.gz|*.tgz) ;;
+        *) die "El archivo '$SRC' no es un paquete .tar.gz. Pasa el .tar.gz del release o su carpeta descomprimida." ;;
+    esac
     TMP_DIR="$(mktemp -d)"
     trap 'rm -rf "$TMP_DIR"' EXIT
     tar -xzf "$SRC" -C "$TMP_DIR"
     UNPACKED="$(find "$TMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
     [ -n "$UNPACKED" ] || die "El archivo $SRC no contiene una carpeta raíz."
-    TAG="$(basename "$UNPACKED" | sed -E 's/^Kiosko-(v[^-]+)-.*$/\1/')"
-    [ -z "$TAG" ] && TAG="$(basename "$UNPACKED")"
+    TAG="$(tag_from_name "$UNPACKED")"
+    [ -n "$TAG" ] || TAG="$(basename "$UNPACKED")"
     DEST="$RELEASES_DIR/$TAG"
     rm -rf "$DEST"
     mv "$UNPACKED" "$DEST"
 elif [ -d "$SRC" ]; then
-    TAG="$(basename "$SRC" | sed -E 's/^Kiosko-(v[^-]+)-.*$/\1/')"
-    [ -z "$TAG" ] && TAG="$(basename "$SRC")"
-    if [ "$TAG" = "Kiosko" ] && [ -f "$SRC/VERSION" ]; then
-        TAG="v$(tr -d '[:space:]' < "$SRC/VERSION")"
+    [ -f "$SRC/Kiosko" ] || die "La carpeta '$SRC' no contiene el ejecutable Kiosko. Pasa el .tar.gz del release o la carpeta descomprimida."
+    TAG="$(tag_from_name "$SRC")"
+    if [ -z "$TAG" ] || [ "$TAG" = "Kiosko" ]; then
+        if [ -f "$SRC/VERSION" ]; then
+            TAG="v$(tr -d '[:space:]' < "$SRC/VERSION")"
+        else
+            TAG="$(basename "$SRC")"
+        fi
     fi
     DEST="$RELEASES_DIR/$TAG"
+    if [ -d "$DEST" ] && same_dir "$SRC" "$DEST"; then
+        die "Ya estás dentro de la instalación ($DEST). Ejecuta el instalador desde otra copia o pasa el .tar.gz."
+    fi
     rm -rf "$DEST"
     cp -a "$SRC" "$DEST"
 else
