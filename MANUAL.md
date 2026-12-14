@@ -4,8 +4,8 @@
 
 | Dato | Valor |
 |---|---|
-| Versión del sistema | **1.8.3** |
-| Fecha de actualización | 13 de diciembre de 2026 |
+| Versión del sistema | **1.8.5** |
+| Fecha de actualización | 14 de diciembre de 2026 |
 | Aplicación del kiosco | Python + PySide6 (Raspberry Pi) |
 | Base de datos | Supabase (PostgreSQL) |
 | Panel administrativo | Repositorio aparte: [Santromix03/kiosko-admin](https://github.com/Santromix03/kiosko-admin) |
@@ -530,21 +530,16 @@ Los cambios de cantidad se reflejan de inmediato en el carrito.
 
 1. Pulsa **Confirmar pedido**.
 2. Aparece la pantalla **¿Cómo vas a pagar?** con el total del pedido.
-3. Elige el método de pago:
-   - **Efectivo**
-   - **Nequi**
-   - **Llave**
-   - **Bancolombia**
-
-   El botón **Confirmar pedido** se habilita al elegir un método. Si no eliges ninguno, el pedido no se crea. La **X** o **Volver al menú** cancelan la confirmación y dejan el carrito intacto.
+3. Selecciona uno o varios métodos: **Efectivo**, **Nequi**, **Llave** o **Bancolombia**. Usa el teclado numérico para indicar cuánto pagas con cada uno. El saldo pendiente baja con cada valor y **Confirmar pedido** solo se habilita cuando llega a `$0`.
+   La **X** o **Volver al menú** cancelan la confirmación y dejan el carrito intacto.
 4. El servidor valida precios, stock de productos y stock de adiciones.
 5. Si todo está bien:
    - Se crea el ticket.
-   - Se imprime, con la línea **`Pago: <método>`**.
+   - Se imprime con el desglose, por ejemplo **`Pago: Efectivo $20.000 · Nequi $15.000`**.
    - Aparece el número de pedido en pantalla.
 6. Si algo falla, se muestra el motivo y el pedido no se crea.
 
-> El método de pago se guarda junto al pedido para la pantalla Tickets y la reimpresión. Si la migración `supabase/migrations/add_payment_method.sql` aún no está aplicada, el pedido y la impresión funcionan igual; solo el método no queda guardado en la base de datos.
+> Para guardar el desglose en Supabase y mostrarlo en Tickets/reimpresiones, ejecuta `supabase/migrations/add_split_payments.sql` una vez. Si falta, el pedido y el ticket inicial funcionan, pero el desglose no queda guardado para consultar o reimprimir.
 
 > Aunque la impresora falle, **el pedido ya quedó creado**. La pantalla muestra el número para que el cajero lo registre.
 
@@ -557,7 +552,7 @@ La pantalla muestra:
 - Número de ticket.
 - Hora.
 - Total.
-- **Método de pago** (Efectivo, Nequi, Llave o Bancolombia).
+- **Desglose de pago** (uno o varios métodos y su valor).
 - Resumen de productos, adiciones y observaciones.
 - Botones **Imprimir** y **Cancelar**.
 
@@ -569,7 +564,7 @@ La lista se actualiza sola cada **25 segundos** o con **Actualizar**.
 2. La app genera de nuevo la imagen y la envía a la impresora.
 3. Espera el mensaje *Ticket reimpreso*.
 
-La reimpresión incluye las **categorías** y el **método de pago** si el SQL `deploy/tickets_kiosko.sql` (o la migración `supabase/migrations/add_payment_method.sql`) está aplicado en Supabase.
+La reimpresión incluye las **categorías** y el **desglose de pago** si la migración `supabase/migrations/add_split_payments.sql` está aplicada en Supabase.
 
 #### Cancelar
 
@@ -1132,6 +1127,7 @@ Kiosko-App/
 | `get_today_tickets()` | Lista los pedidos de hoy (SQL del kiosco) |
 | `save_order_notes(...)` | Guarda observaciones para reimpresión |
 | `save_order_payment(...)` | Guarda el método de pago para reimpresión y reportes |
+| `save_order_payments(...)` | Valida y guarda varios medios de pago y sus valores |
 | `cancel_ticket(p_order_id)` | Cancela un pedido y devuelve stock |
 | `adjust_addon_stock(...)` | Ajusta stock de una adición |
 | `adjust_ingredient_stock(...)` | Ajusta stock de un ingrediente |
@@ -1143,6 +1139,7 @@ Kiosko-App/
 | Esquema base del proyecto | Una vez, al crear Supabase |
 | `deploy/tickets_kiosko.sql` | Una vez y al actualizar desde versiones anteriores |
 | `supabase/migrations/add_payment_method.sql` | Al actualizar a 1.8.3 (método de pago). El pedido funciona aunque falte |
+| `supabase/migrations/add_split_payments.sql` | Para pagos divididos. Aplicar una vez antes de usar la nueva versión |
 | `deploy/menu_godswishes.sql` | Solo si se quiere cargar la carta de ejemplo |
 | Migraciones del panel admin | Según el README de `kiosko-admin` |
 

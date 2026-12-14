@@ -182,6 +182,14 @@ def save_order_payment(ticket_number: int, method: str) -> None:
     ).execute()
 
 
+def save_order_payments(ticket_number: int, payments: list[dict]) -> None:
+    """Guarda el desglose de medios y valores validado contra el total en Supabase."""
+    get_client().rpc(
+        "save_order_payments",
+        {"p_ticket_number": ticket_number, "p_payments": payments},
+    ).execute()
+
+
 def reprint_ticket(ticket: Ticket) -> None:
     """Vuelve a imprimir un ticket con la misma imagen que el original."""
     lineas = [

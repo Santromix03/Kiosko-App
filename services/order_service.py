@@ -1,11 +1,14 @@
 from dataclasses import dataclass
+import logging
 
 from postgrest.exceptions import APIError
 
 from core.cart import Cart
-from core.payments import normalize_payment_method
+from core.payments import format_payment_breakdown, normalize_payment_breakdown
 from core.supabase_client import get_client
-from services.tickets_service import save_order_notes, save_order_payment
+from services.tickets_service import save_order_notes, save_order_payments, save_order_payment
+
+log = logging.getLogger("kiosko")
 
 
 @dataclass
@@ -13,13 +16,15 @@ class OrderResult:
     ticket_number: int
     total: int
     payment_method: str = ""
+    payments: list[dict[str, int | str]] | None = None
 
 
-def create_order(cart: Cart, payment_method: str = "") -> OrderResult:
+def create_order(cart: Cart, payment_method="") -> OrderResult:
     if cart.is_empty:
         raise ValueError("El carrito está vacío")
 
-    method = normalize_payment_method(payment_method)
+    payments = normalize_payment_breakdown(payment_method, cart.total) if payment_method else []
+    method = format_payment_breakdown(payments)
 
     try:
         resp = get_client().rpc(
@@ -33,6 +38,7 @@ def create_order(cart: Cart, payment_method: str = "") -> OrderResult:
         ticket_number=row["out_ticket"],
         total=row["out_total"],
         payment_method=method,
+        payments=payments,
     )
 
     # Las observaciones ya van impresas en el ticket; guardarlas es solo para
@@ -44,9 +50,16 @@ def create_order(cart: Cart, payment_method: str = "") -> OrderResult:
 
     # Igual con el método de pago: si la migración no está aplicada, el ticket
     # ya salió con el dato y el pedido no se pierde.
-    if method:
+    if payments:
         try:
-            save_order_payment(result.ticket_number, method)
+            save_order_payments(result.ticket_number, payments)
         except Exception:
-            pass
+            log.exception("No se pudo guardar el desglose de pago del ticket #%s", result.ticket_number)
+            # Una sola forma sigue siendo compatible con instalaciones que
+            # aún no ejecutaron la nueva migración de pagos divididos.
+            if len(payments) == 1:
+                try:
+                    save_order_payment(result.ticket_number, str(payments[0]["method"]))
+                except Exception:
+                    log.exception("Tampoco se pudo guardar el método de pago tradicional")
     return result

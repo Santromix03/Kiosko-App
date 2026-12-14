@@ -75,6 +75,7 @@ class TicketRow(QFrame):
         if ticket.payment_method:
             payment = QLabel(f"Pago: {ticket.payment_method}")
             payment.setObjectName("TicketPayment")
+            payment.setWordWrap(True)
             info.addWidget(payment)
         info.addWidget(items)
         info.addStretch()

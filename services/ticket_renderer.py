@@ -113,7 +113,9 @@ def render_ticket(
     label_value("Fecha: ", (when or datetime.now()).strftime("%Y-%m-%d %H:%M:%S"), f_norm)
     label_value("Pedido: ", f"#{ticket_number}", f_bold)
     if (payment_method or "").strip():
-        label_value("Pago: ", payment_method.strip(), f_bold)
+        for line in _wrap(d, f"Pago: {payment_method.strip()}", f_bold, W - 2 * MARGIN):
+            d.text((MARGIN, y), line, font=f_bold, fill=0)
+            y += lh(f_bold)
 
     # --- Caja PREFACTURA ---
     y += 8

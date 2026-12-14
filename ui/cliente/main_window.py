@@ -314,8 +314,8 @@ class ClientWindow(QMainWindow):
         finally:
             self._modal_open = False
             self._last_interaction_at = time.monotonic()
-        method = dialog.method
-        if not accepted or not method:
+        payments = dialog.payments
+        if not accepted or not payments:
             return
 
         # Copia de lo que se está pidiendo, para armar el ticket después
@@ -327,7 +327,7 @@ class ClientWindow(QMainWindow):
         self.cart_panel.set_busy(True)
         run_async(
             create_order, self._on_order_ok, self._on_order_error,
-            self.cart, method,
+            self.cart, payments,
         )
 
     def _on_order_ok(self, result):

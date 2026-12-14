@@ -221,7 +221,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
 }
 #LoginClose:hover { color: #C21A1F; }
 
-/* Elección del método de pago antes de confirmar */
+/* Métodos de pago y distribución del total antes de confirmar */
 #PaymentDialog { background: #FAF6F5; }
 #PaymentDialog QLabel { background: transparent; }
 #PaymentTitle {
@@ -229,16 +229,20 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
     color: #C21A1F;
 }
 #PaymentSub { color: #6B6B6B; font-size: 13px; }
-#PaymentOption {
-    background: #FFFFFF; color: #C21A1F; border: 2px solid #E8C9CB;
-    border-radius: 14px; font-size: 17px; font-weight: bold;
+#PaymentMethodCheck { color: #2B2B2B; font-size: 16px; font-weight: bold; }
+#PaymentAmount {
+    background: #FFFFFF; color: #2B2B2B; border: 2px solid #E8C9CB;
+    border-radius: 8px; padding: 3px 8px; font-size: 17px; font-weight: bold;
 }
-#PaymentOption:hover { border-color: #C21A1F; }
-#PaymentOption:checked {
-    background: #C21A1F; color: #FFFFFF; border-color: #C21A1F;
+#PaymentAmount:disabled { color: #999999; background: #EFEAE9; }
+#PaymentKey {
+    background: #FFFFFF; color: #C21A1F; border: 1px solid #E8C9CB;
+    border-radius: 8px; font-size: 17px; font-weight: bold; padding: 1px;
 }
+#PaymentKey:pressed { background: #F6DADB; }
 #PaymentTotalLabel { color: #6B6B6B; font-size: 13px; }
 #PaymentTotal { color: #2B2B2B; font-size: 22px; font-weight: bold; }
+#PaymentRemaining { color: #C21A1F; font-size: 22px; font-weight: bold; }
 
 /* Teclado táctil propio */
 #TouchKeyboard { background: transparent; }

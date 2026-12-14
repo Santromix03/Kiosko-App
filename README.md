@@ -61,7 +61,7 @@ CAPTURAS (descomenta cuando guardes las imágenes en docs/img/)
 | Carrito con botones **＋ / －** y total en vivo; toca **“Tu pedido”** para verlo a pantalla completa | El menú se **refresca solo cada 15 s** con el stock real |
 | **Adiciones** en columnas de hasta 5 filas (10 → 2×5, 15 → 3×5), solo las de la categoría; las agotadas se ven marcadas *Agotado* | El carrito **no deja pedir más de lo que hay** y muestra *Agotado* |
 | **Observaciones opcionales** por producto, escritas con el teclado táctil de la app | La observación separa las líneas del carrito y **sale impresa en el ticket** |
-| **Método de pago** antes de confirmar: Efectivo, Nequi, Llave o Bancolombia; queda impreso y guardado | Login de empleado con **ojo** para mostrar u ocultar la contraseña |
+| **Pago dividido**: combina Efectivo, Nequi, Llave y Bancolombia, asignando un valor a cada uno hasta completar el total | El servidor valida que la suma de los pagos coincida con el total del pedido |
 | **Ticket** con número del día, productos **agrupados por categoría** y margen extra antes del corte | Precios y stock **validados en el servidor**, nunca en la pantalla |
 | **Tickets del día**: reimprimir o cancelar desde la pantalla | Cancelar **devuelve el stock** y borra el pedido de hoy |
 | Diseño minimalista rojo y blanco, pensado para **pantalla táctil** | Cada adición tiene su **propio stock** y categorías permitidas |
@@ -105,13 +105,13 @@ sequenceDiagram
     C->>A: Toca un producto
     A->>C: Ventana de adiciones (solo las de su categoría)
     C->>A: Marca adiciones y pulsa Confirmar pedido
-    A->>C: Pregunta el método de pago (Efectivo/Nequi/Llave/Bancolombia)
-    C->>A: Elige el método y confirma
+    A->>C: Permite distribuir el total entre Efectivo/Nequi/Llave/Bancolombia
+    C->>A: Asigna los valores y confirma cuando el saldo llega a cero
     A->>S: rpc create_order(productos + adiciones)
     Note over S: Valida precios, stock de ingredientes,<br/>stock directo y stock de adiciones
     S-->>A: Número de ticket + total
-    A->>S: rpc save_order_payment (si el SQL está aplicado)
-    A->>P: Imprime el ticket con el método de pago
+    A->>S: rpc save_order_payments (si la migración está aplicada)
+    A->>P: Imprime el ticket con el desglose de pagos
     A->>C: Muestra el número de ticket
     C->>C: Paga en caja con el ticket en la mano
 ```
@@ -198,6 +198,7 @@ Las **adiciones** (aloe, fibra, té herbal…) funcionan aparte: precio, **stock
 | `get_today_tickets()` | Función RPC | Lista los pedidos de hoy con productos, adiciones y observaciones para la pantalla Tickets |
 | `save_order_notes(p_ticket_number, p_notes)` | Función RPC | Guarda las observaciones de cada línea al crear el pedido, para que la reimpresión también las muestre |
 | `save_order_payment(p_ticket_number, p_method)` | Función RPC | Guarda el método de pago (Efectivo, Nequi, Llave o Bancolombia) para la pantalla Tickets y la reimpresión (`supabase/migrations/add_payment_method.sql`) |
+| `save_order_payments(p_ticket_number, p_payments)` | Función RPC | Valida y guarda los medios y valores que completan el total (`supabase/migrations/add_split_payments.sql`) |
 
 </details>
 
@@ -287,13 +288,14 @@ python main_cliente.py
 ```
 
 > Para la pantalla **Tickets** (reimprimir / cancelar) y para que las
-> **observaciones**, la **categoría** y el **método de pago** salgan también
+> **observaciones**, la **categoría** y los **pagos** salgan también
 > en la reimpresión, ejecuta una vez `deploy/tickets_kiosko.sql` en
 > Supabase → SQL Editor. Si actualizas desde una versión anterior, vuelve a
 > pegar el archivo; si vienes de 1.8.2 o antes, aplica también
 > `supabase/migrations/add_payment_method.sql` para guardar el método de pago.
-> Sin esa migración el pedido y el ticket funcionan igual; solo el método no
-> queda guardado en la base de datos.
+> Para pagos divididos, ejecuta también `supabase/migrations/add_split_payments.sql`.
+> Sin esa migración el pedido y su primer ticket se generan, pero el desglose
+> no se guarda para consultarlo o reimprimirlo desde Tickets.
 
 ---
 
