@@ -90,6 +90,13 @@ class LoginDialog(QDialog):
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)   # fullscreen: el fondo completo es de la app
         root.setSpacing(0)
+
+        version = QLabel(f"v{config.APP_VERSION}")
+        version.setObjectName("AppVersion")
+        version.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        version.setToolTip("Versión instalada de Kiosko")
+        version.setContentsMargins(0, 5, 12, 0)
+        root.addWidget(version)
         root.addStretch(1)
 
         # --- tarjeta compacta centrada (no estira los campos) ---

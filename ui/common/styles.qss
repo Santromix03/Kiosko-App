@@ -2,6 +2,7 @@ QMainWindow, QDialog { background: #FFFFFF; color: #2B2B2B; }
 QWidget { background: #FFFFFF; color: #2B2B2B; font-family: "Poppins"; font-size: 13px; }
 
 #Title { font-family: "Playfair Display"; font-size: 20px; font-weight: bold; color: #C21A1F; padding: 2px; }
+#AppVersion { color: #8A8A8A; font-size: 10px; padding: 2px 6px; }
 
 /* Botón X de salida del kiosco (vuelve al login) */
 #ExitButton {

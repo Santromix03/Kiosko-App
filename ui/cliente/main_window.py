@@ -144,6 +144,12 @@ class ClientWindow(QMainWindow):
         top.addWidget(self.btn_tickets)
 
         top.addWidget(title, 1)
+
+        self.version_label = QLabel(f"v{config.APP_VERSION}")
+        self.version_label.setObjectName("AppVersion")
+        self.version_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.version_label.setToolTip("Versión instalada de Kiosko")
+        top.addWidget(self.version_label)
         root.addLayout(top)
 
         # Categorías (fila horizontal con scroll)

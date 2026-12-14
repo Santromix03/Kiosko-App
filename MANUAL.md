@@ -4,7 +4,7 @@
 
 | Dato | Valor |
 |---|---|
-| Versión del sistema | **1.8.5** |
+| Versión del sistema | **1.8.6** |
 | Fecha de actualización | 14 de diciembre de 2026 |
 | Aplicación del kiosco | Python + PySide6 (Raspberry Pi) |
 | Base de datos | Supabase (PostgreSQL) |
