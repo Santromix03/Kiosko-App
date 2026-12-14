@@ -351,8 +351,8 @@ $HOME/Kiosko/
 │   └── updater.log       ← registro discreto de actualizaciones
 ├── releases/
 │   ├── v1.8.0/           ← versión anterior (respaldo para rollback)
-│   └── v1.8.1/           ← versión nueva
-├── current -> releases/v1.8.1   ← enlace simbólico atómico
+│   └── v1.8.2/           ← versión nueva
+├── current -> releases/v1.8.2   ← enlace simbólico atómico
 ├── staging/              ← descargas temporales y paquetes verificados
 └── update_state.json     ← ETag de GitHub, versión pendiente y versiones fallidas
 ```
@@ -428,7 +428,7 @@ ln -sfn releases/vX.Y.Z "$HOME/Kiosko/current"
 
 - **Las Pi que aún no lo han descargado:** si lo eliminas en GitHub Releases **o** lo marcas como *Pre-release* (con `AUTO_UPDATE_PRERELEASE=false`), `releases/latest` dejará de devolverlo inmediatamente y las Pi no lo descargarán.
 - **Las Pi que lo descargaron pero no arrancó:** el healthcheck ejecuta **rollback automático** a la versión anterior y mete la versión mala en `failed_versions`.
-- **Las Pi que sí llegaron a arrancar con el release malo:** publica un release nuevo con parche (ej. `v1.8.1` si la mala fue `v1.8.0`) con el arreglo o revertido, y las Pi se actualizarán solas.
+- **Las Pi que sí llegaron a arrancar con el release malo:** publica un release nuevo con parche (ej. `v1.8.3` si la mala fue `v1.8.2`) con el arreglo o revertido, y las Pi se actualizarán solas.
 
 ### Modos de prueba sin efectos
 

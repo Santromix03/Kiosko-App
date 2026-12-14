@@ -67,6 +67,10 @@ jobs:
         shell: bash
         run: |
           cp .env.example dist/Kiosko/.env.example
+          # PyInstaller 6 guarda los datas en _internal/, pero el instalador y el
+          # manual deben quedar en la raíz del paquete para poder usarlos a mano.
+          cp deploy/instalar_pi.sh MANUAL.md MANUAL.pdf dist/Kiosko/
+          chmod +x dist/Kiosko/instalar_pi.sh || true
           TAG_LABEL="${GITHUB_REF_NAME}"
           if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
             TAG_LABEL="v0.0.0-dev"

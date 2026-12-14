@@ -4,7 +4,7 @@
 
 | Dato | Valor |
 |---|---|
-| Versión del sistema | **1.8.1** |
+| Versión del sistema | **1.8.2** |
 | Fecha de actualización | 13 de diciembre de 2026 |
 | Aplicación del kiosco | Python + PySide6 (Raspberry Pi) |
 | Base de datos | Supabase (PostgreSQL) |
@@ -198,7 +198,7 @@ sudo usermod -aG bluetooth $USER
 3. Descomprímelo:
 
 ```bash
-tar -xzf Kiosko-v1.8.1-linux-arm64.tar.gz
+tar -xzf Kiosko-v1.8.2-linux-arm64.tar.gz
 ```
 
 ### 5.3 Ejecutar el instalador
@@ -206,7 +206,7 @@ tar -xzf Kiosko-v1.8.1-linux-arm64.tar.gz
 Entra a la carpeta descomprimida y ejecuta:
 
 ```bash
-cd Kiosko-v1.8.1-linux-arm64
+cd Kiosko-v1.8.2-linux-arm64
 chmod +x instalar_pi.sh
 ./instalar_pi.sh
 ```
@@ -232,8 +232,8 @@ La estructura final queda así:
 ├── tickets/
 ├── logs/
 ├── releases/
-│   └── v1.8.1/          ← app instalada
-├── current -> releases/v1.8.1
+│   └── v1.8.2/          ← app instalada
+├── current -> releases/v1.8.2
 └── staging/
 ```
 
@@ -1283,4 +1283,4 @@ Pillow
 - **Panel administrativo:** <https://github.com/Santromix03/kiosko-admin>
 - **Responsable:** Santromix03 y el equipo
 
-> Este manual corresponde a la versión **1.8.1**. Si actualizas el sistema, revisa las notas del release por si cambió algún paso de instalación o algún SQL.
+> Este manual corresponde a la versión **1.8.2**. Si actualizas el sistema, revisa las notas del release por si cambió algún paso de instalación o algún SQL.
