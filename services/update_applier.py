@@ -66,6 +66,25 @@ def _is_release_link(path: Path) -> bool:
     return bool(is_junction and is_junction())
 
 
+def _create_windows_junction(link_path: Path, target_dir: Path) -> None:
+    """Crea un junction con PowerShell sin depender del quoting de cmd.exe."""
+    env = os.environ.copy()
+    env["KIOSKO_JUNCTION_PATH"] = str(link_path)
+    env["KIOSKO_JUNCTION_TARGET"] = str(target_dir.resolve())
+    script = (
+        "$ErrorActionPreference = 'Stop'; "
+        "New-Item -ItemType Junction -Path $env:KIOSKO_JUNCTION_PATH "
+        "-Target $env:KIOSKO_JUNCTION_TARGET | Out-Null"
+    )
+    subprocess.run(
+        ["powershell.exe", "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=env,
+    )
+
+
 def can_apply_updates() -> tuple[bool, str]:
     """Aplica solo en builds empaquetados instalados con releases/ + current."""
     if not (sys.platform.startswith("linux") or sys.platform.startswith("win")):
@@ -96,12 +115,7 @@ def atomic_symlink_swap(link_path: Path, target_dir: Path) -> None:
                 os.rmdir(stale)
             elif stale.exists():
                 raise OSError(f"Se esperaba un junction, no una carpeta: {stale}")
-        subprocess.run(
-            ["cmd.exe", "/d", "/c", f'mklink /J "{tmp_link}" "{target_dir.resolve()}"'],
-            check=True,
-            capture_output=True,
-            text=True,
-        )
+        _create_windows_junction(tmp_link, target_dir)
         moved_old = False
         try:
             if link_path.exists() or _is_release_link(link_path):
@@ -283,7 +297,13 @@ def run_updater_worker(
         swap_fn(link, new_release_dir)
         log.info("Enlace 'current' actualizado a %s", target_tag)
     except Exception as exc:
-        log.error("Fallo preparando carpeta o enlace para %s: %s", target_tag, exc)
+        detail = getattr(exc, "stderr", None) or getattr(exc, "stdout", None)
+        log.error(
+            "Fallo preparando carpeta o enlace para %s: %s%s",
+            target_tag,
+            exc,
+            f"; detalle: {detail.strip()}" if detail and detail.strip() else "",
+        )
         if previous_dir.is_dir():
             try:
                 swap_fn(link, previous_dir)

@@ -4,7 +4,7 @@
 
 | Dato | Valor |
 |---|---|
-| Versión del sistema | **1.8.6** |
+| Versión del sistema | **1.8.7** |
 | Fecha de actualización | 14 de diciembre de 2026 |
 | Aplicación del kiosco | Python + PySide6 (Raspberry Pi) |
 | Base de datos | Supabase (PostgreSQL) |
@@ -887,6 +887,8 @@ Los paquetes de Linux/Raspberry Pi y Windows se actualizan solos desde GitHub Re
 4. Linux cambia el enlace `current`; Windows cambia el junction `current`. En ambos casos abre la versión nueva y espera la confirmación de arranque. Si no arranca, vuelve sola a la versión anterior.
 
 **Windows:** para la primera instalación, abre PowerShell en la carpeta extraída y ejecuta `powershell -ExecutionPolicy Bypass -File .\instalar_windows.ps1`. Instala en `%LOCALAPPDATA%\Kiosko\releases\vX.Y.Z`, crea `%LOCALAPPDATA%\Kiosko\current` y un acceso directo en el escritorio. Crea `%LOCALAPPDATA%\Kiosko\.env` desde `.env.example` antes de iniciar. Ejecutar `Kiosko.exe` directamente desde la carpeta extraída permite usar la app, pero no aplicar actualizaciones automáticamente.
+
+Si una instalación anterior de Windows descargó una versión pero dejó `current` apuntando a la versión vieja, cierra Kiosko, extrae el ZIP nuevo y vuelve a ejecutar `instalar_windows.ps1`. Conserva `.env` y el mismo acceso directo; después de esta reparación las versiones futuras pueden aplicarse automáticamente.
 
 > El repositorio debe ser **público** para que la Pi consulte la API sin token. Si es privado, no habrá actualizaciones automáticas.
 

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import threading
 import tarfile
 import time
 from urllib.parse import urlparse
@@ -30,6 +31,7 @@ ED25519_PUBLIC_KEY_HEX = ""
 
 _SHA256_LINE_RE = re.compile(r"^\s*([0-9a-fA-F]{64})\s+[* ]?(.+?)\s*$")
 _WINDOW_RE = re.compile(r"^\s*(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\s*$")
+_PREPARE_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -709,31 +711,32 @@ def check_and_prepare_update(
     if check_res.status != "update_available" or check_res.release is None:
         return check_res, None
 
-    state = load_update_state()
-    pending = state.get("pending_update")
-    if (
-        not dry_run
-        and isinstance(pending, dict)
-        and pending.get("tag_name") == check_res.release.tag_name
-        and Path(str(pending.get("staged_dir") or "")).is_dir()
-    ):
-        prep_res = PrepareResult(
-            ok=True,
-            release=check_res.release,
-            staged_dir=Path(pending["staged_dir"]),
-            sha256=str(pending.get("sha256") or ""),
-            dry_run=False,
-            message=f"Actualización {check_res.release.tag_name} ya estaba preparada en staging.",
+    with _PREPARE_LOCK:
+        state = load_update_state()
+        pending = state.get("pending_update")
+        if (
+            not dry_run
+            and isinstance(pending, dict)
+            and pending.get("tag_name") == check_res.release.tag_name
+            and Path(str(pending.get("staged_dir") or "")).is_dir()
+        ):
+            prep_res = PrepareResult(
+                ok=True,
+                release=check_res.release,
+                staged_dir=Path(pending["staged_dir"]),
+                sha256=str(pending.get("sha256") or ""),
+                dry_run=False,
+                message=f"Actualización {check_res.release.tag_name} ya estaba preparada en staging.",
+            )
+            return check_res, prep_res
+
+        prep_res = prepare_update(
+            check_res.release,
+            dry_run=dry_run,
+            target=target,
+            min_free_bytes=min_free_bytes,
         )
         return check_res, prep_res
-
-    prep_res = prepare_update(
-        check_res.release,
-        dry_run=dry_run,
-        target=target,
-        min_free_bytes=min_free_bytes,
-    )
-    return check_res, prep_res
 
 
 def is_within_update_window(window_str: str | None, now: datetime | None = None) -> bool:
