@@ -43,19 +43,38 @@ def clean_pyinstaller_env() -> dict[str, str]:
     return env
 
 
+def _spawn_detached(cmd: list[str], **kwargs):
+    """Arranca el worker o kiosco sin dejarlo ligado al proceso anterior."""
+    if sys.platform.startswith("win"):
+        flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+        flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        kwargs["creationflags"] = flags
+    else:
+        kwargs["start_new_session"] = True
+    return subprocess.Popen(cmd, **kwargs)
+
+
 def current_link_path() -> Path:
     return config.DATA_DIR / "current"
 
 
+def _is_release_link(path: Path) -> bool:
+    """Detecta el enlace POSIX o junction usado por la instalación administrada."""
+    if path.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)  # Python 3.12+
+    return bool(is_junction and is_junction())
+
+
 def can_apply_updates() -> tuple[bool, str]:
-    """Solo aplica swap real en Linux/Raspberry Pi empaquetado con estructura releases/ + current."""
-    if not sys.platform.startswith("linux"):
-        return False, "La aplicación automática de actualizaciones solo está habilitada en Linux/Raspberry Pi."
+    """Aplica solo en builds empaquetados instalados con releases/ + current."""
+    if not (sys.platform.startswith("linux") or sys.platform.startswith("win")):
+        return False, "La aplicación automática solo está habilitada en Linux y Windows."
     if not config.FROZEN:
         return False, "Ejecución desde código fuente: solo modo detección/simulación."
 
     link = current_link_path()
-    has_layout = link.is_symlink() or config.BASE_DIR.parent == config.RELEASES_DIR
+    has_layout = _is_release_link(link) or config.BASE_DIR.parent == config.RELEASES_DIR
     if not has_layout:
         return (
             False,
@@ -66,13 +85,41 @@ def can_apply_updates() -> tuple[bool, str]:
 
 
 def atomic_symlink_swap(link_path: Path, target_dir: Path) -> None:
-    """Cambia un enlace simbólico de forma atómica (POSIX rename)."""
+    """Cambia current: rename POSIX o reemplazo recuperable de junction en Windows."""
     link_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_link = link_path.with_name(f".{link_path.name}.tmp.{os.getpid()}")
+    rel_target = os.path.relpath(target_dir, link_path.parent)
+    if sys.platform.startswith("win"):
+        backup_link = link_path.with_name(f".{link_path.name}.old.{os.getpid()}")
+        for stale in (tmp_link, backup_link):
+            if _is_release_link(stale):
+                os.rmdir(stale)
+            elif stale.exists():
+                raise OSError(f"Se esperaba un junction, no una carpeta: {stale}")
+        subprocess.run(
+            ["cmd.exe", "/d", "/c", f'mklink /J "{tmp_link}" "{target_dir.resolve()}"'],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        moved_old = False
+        try:
+            if link_path.exists() or _is_release_link(link_path):
+                if not _is_release_link(link_path):
+                    raise OSError(f"La ruta current existe y no es un junction: {link_path}")
+                os.rename(link_path, backup_link)
+                moved_old = True
+            os.rename(tmp_link, link_path)
+        except Exception:
+            if moved_old and not link_path.exists():
+                os.rename(backup_link, link_path)
+            raise
+        if moved_old:
+            os.rmdir(backup_link)
+        return
+
     if tmp_link.is_symlink() or tmp_link.exists():
         tmp_link.unlink()
-
-    rel_target = os.path.relpath(target_dir, link_path.parent)
     os.symlink(rel_target, tmp_link)
     os.replace(tmp_link, link_path)
 
@@ -132,7 +179,7 @@ def launch_updater_worker(wait_pid: int, pending: dict) -> bool:
     """Lanza el proceso actualizador desacoplado para aplicar pending_update."""
     log = get_update_logger()
     link = current_link_path()
-    previous_dir = link.resolve() if link.is_symlink() else config.BASE_DIR.resolve()
+    previous_dir = link.resolve() if _is_release_link(link) else config.BASE_DIR.resolve()
 
     state = load_update_state()
     state["applying_update"] = {
@@ -154,14 +201,13 @@ def launch_updater_worker(wait_pid: int, pending: dict) -> bool:
         pending["tag_name"],
         wait_pid,
     )
-    subprocess.Popen(
+    _spawn_detached(
         cmd,
         cwd=str(config.DATA_DIR),
         env=clean_pyinstaller_env(),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        start_new_session=True,
     )
     return True
 
@@ -252,14 +298,13 @@ def run_updater_worker(
     launch_target = link if link.exists() else new_release_dir
     cmd = cmd_builder(launch_target)
     try:
-        proc = subprocess.Popen(
+        proc = _spawn_detached(
             cmd,
             cwd=str(config.DATA_DIR),
             env=clean_pyinstaller_env(),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            start_new_session=True,
         )
     except Exception as exc:
         log.error("No se pudo arrancar %s: %s", target_tag, exc)
@@ -309,13 +354,12 @@ def run_updater_worker(
 
     if relaunch_on_rollback and previous_dir.is_dir():
         rb_target = link if link.exists() else previous_dir
-        subprocess.Popen(
+        _spawn_detached(
             cmd_builder(rb_target),
             cwd=str(config.DATA_DIR),
             env=clean_pyinstaller_env(),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            start_new_session=True,
         )
     return 1

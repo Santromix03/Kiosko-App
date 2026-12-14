@@ -339,9 +339,9 @@ Kiosko/
 ---
 
 <a id="auto-update"></a>
-## Actualización automática (Raspberry Pi)
+## Actualización automática
 
-Las instalaciones empaquetadas en Linux/Raspberry Pi buscan releases nuevos en GitHub (`Santromix03/Kiosko-App`) en segundo plano, validan su integridad con `SHA256SUMS.txt`, cambian de versión de forma atómica y hacen **rollback automático** si la versión nueva falla al arrancar.
+Las instalaciones empaquetadas en Linux/Raspberry Pi y Windows buscan releases nuevos en GitHub (`Santromix03/Kiosko-App`) en segundo plano, validan su integridad con `SHA256SUMS.txt`, cambian de versión y hacen **rollback automático** si la versión nueva falla al arrancar. En Windows, ejecuta `instalar_windows.ps1` desde la carpeta extraída del ZIP: configura `releases/` y el junction `current` que necesita el actualizador. Abrir `Kiosko.exe` directamente desde el ZIP permite usar la app, pero no aplicar actualizaciones automáticamente.
 
 > **Requisito:** el repositorio debe ser **público**. La API de releases y los assets se consultan sin token; si el repositorio es privado, GitHub responde `404` y ninguna Pi verá actualizaciones.
 
@@ -364,6 +364,15 @@ $HOME/Kiosko/
 ```
 
 Los accesos directos del escritorio y del autoarranque apuntan siempre a `$HOME/Kiosko/current/Kiosko`, por lo que siguen funcionando después de cada actualización sin usar `sudo`.
+
+### Instalación en Windows para activar actualizaciones
+
+1. Extrae `Kiosko-vX.Y.Z-windows-x64.zip`.
+2. Abre PowerShell en la carpeta extraída y ejecuta `powershell -ExecutionPolicy Bypass -File .\instalar_windows.ps1`.
+3. Crea `$env:LOCALAPPDATA\Kiosko\.env` usando `.env.example` y configura Supabase.
+4. Abre Kiosko desde el acceso directo del escritorio. El instalador conserva `.env`, `cache/` y `tickets/` en `$env:LOCALAPPDATA\Kiosko` y guarda cada versión en `releases/`.
+
+El worker espera a que la app se cierre, cambia el junction `current` y valida el arranque; si falla, vuelve a la versión anterior. Las actualizaciones usan el mismo intervalo, ventana horaria e inactividad configurados por `AUTO_UPDATE_*`.
 
 ### Cuándo se descarga y cuándo se aplica
 

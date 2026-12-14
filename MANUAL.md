@@ -884,12 +884,14 @@ cp ~/Kiosko/.env ~/kiosko.env.bak
 
 #### Automática (recomendada)
 
-Los paquetes de Linux/Raspberry Pi se actualizan solos desde GitHub Releases:
+Los paquetes de Linux/Raspberry Pi y Windows se actualizan solos desde GitHub Releases:
 
 1. Al iniciar y cada `AUTO_UPDATE_INTERVAL_HOURS` horas (6 por defecto) consultan el último release.
-2. Si hay una versión mayor, descargan el paquete de `linux-arm64`, comprueban el SHA256 y lo preparan en `~/Kiosko/staging/`.
+2. Si hay una versión mayor, descargan el paquete de la plataforma (`linux-arm64`, `linux-x64` o `windows-x64`), comprueban el SHA256 y lo preparan en `staging/`.
 3. La actualización se aplica **solo** si el carrito está vacío, no hay un pedido ni un ticket en pantalla, y pasaron `AUTO_UPDATE_IDLE_MINUTES` minutos sin interacción (10 por defecto). Si configuras `AUTO_UPDATE_WINDOW`, además debe estar dentro de esa franja.
-4. Cambia `~/Kiosko/current` al release nuevo, abre la versión nueva y espera la confirmación de arranque. Si no arranca, vuelve sola a la versión anterior.
+4. Linux cambia el enlace `current`; Windows cambia el junction `current`. En ambos casos abre la versión nueva y espera la confirmación de arranque. Si no arranca, vuelve sola a la versión anterior.
+
+**Windows:** para la primera instalación, abre PowerShell en la carpeta extraída y ejecuta `powershell -ExecutionPolicy Bypass -File .\instalar_windows.ps1`. Instala en `%LOCALAPPDATA%\Kiosko\releases\vX.Y.Z`, crea `%LOCALAPPDATA%\Kiosko\current` y un acceso directo en el escritorio. Crea `%LOCALAPPDATA%\Kiosko\.env` desde `.env.example` antes de iniciar. Ejecutar `Kiosko.exe` directamente desde la carpeta extraída permite usar la app, pero no aplicar actualizaciones automáticamente.
 
 > El repositorio debe ser **público** para que la Pi consulte la API sin token. Si es privado, no habrá actualizaciones automáticas.
 
