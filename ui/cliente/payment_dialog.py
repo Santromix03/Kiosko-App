@@ -2,10 +2,11 @@ from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtCore import QRegularExpression
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel,
+    QCheckBox, QDialog, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
+import config
 from core.payments import PAYMENT_METHODS
 from ui.common.widgets import format_price
 
@@ -25,10 +26,7 @@ class PaymentDialog(QDialog):
         self.setWindowTitle("Método de pago")
         self.setObjectName("PaymentDialog")
         self.setModal(True)
-        self.setWindowFlag(Qt.FramelessWindowHint, True)
-        screen = QApplication.primaryScreen()
-        if screen is not None:
-            self.setGeometry(screen.geometry())
+        self.setWindowFlag(Qt.FramelessWindowHint, config.KIOSK_FULLSCREEN)
 
         title = QLabel("¿CÓMO VAS A PAGAR?")
         title.setObjectName("PaymentTitle")
@@ -86,20 +84,24 @@ class PaymentDialog(QDialog):
         keyboard = QGridLayout(keyboard_host)
         keyboard.setContentsMargins(0, 0, 0, 0)
         keyboard.setSpacing(4)
-        keys = ("1", "2", "3", "4", "5", "6", "7", "8", "9", "Borrar", "0", "⌫")
+        for column in range(3):
+            keyboard.setColumnStretch(column, 1)
+        keys = ("1", "2", "3", "4", "5", "6", "7", "8", "9", "Borrar", "0", "Borrar 1")
         for index, key in enumerate(keys):
             button = QPushButton(key)
             button.setObjectName("PaymentKey")
-            button.setMinimumHeight(34)
+            button.setMinimumHeight(38)
             button.setCursor(Qt.PointingHandCursor)
             if key == "Borrar":
                 button.clicked.connect(self._clear_amount)
-            elif key == "⌫":
+            elif key == "Borrar 1":
                 button.clicked.connect(self._backspace_amount)
             else:
                 button.clicked.connect(lambda _=False, digit=key: self._append_digit(digit))
             keyboard.addWidget(button, index // 3, index % 3)
         keyboard_host.setMaximumWidth(390)
+        keyboard_host.setMinimumWidth(320)
+        keyboard_host.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 
         self.total_value = QLabel(format_price(self.total))
         self.total_value.setObjectName("PaymentTotal")
@@ -138,7 +140,8 @@ class PaymentDialog(QDialog):
         layout.setSpacing(5)
         layout.addLayout(head)
         layout.addLayout(options)
-        layout.addWidget(keyboard_host, 1, Qt.AlignHCenter)
+        layout.addWidget(keyboard_host, 0, Qt.AlignHCenter)
+        layout.addStretch(1)
         layout.addLayout(stats)
         layout.addLayout(footer)
 

@@ -4,7 +4,7 @@
 
 | Dato | Valor |
 |---|---|
-| Versión del sistema | **1.8.7** |
+| Versión del sistema | **1.8.8** |
 | Fecha de actualización | 14 de diciembre de 2026 |
 | Aplicación del kiosco | Python + PySide6 (Raspberry Pi) |
 | Base de datos | Supabase (PostgreSQL) |
@@ -532,6 +532,7 @@ Los cambios de cantidad se reflejan de inmediato en el carrito.
 2. Aparece la pantalla **¿Cómo vas a pagar?** con el total del pedido.
 3. Selecciona uno o varios métodos: **Efectivo**, **Nequi**, **Llave** o **Bancolombia**. Usa el teclado numérico para indicar cuánto pagas con cada uno. El saldo pendiente baja con cada valor y **Confirmar pedido** solo se habilita cuando llega a `$0`.
    La **X** o **Volver al menú** cancelan la confirmación y dejan el carrito intacto.
+   En modo kiosco, esta pantalla ocupa todo el monitor; en Windows de escritorio se abre centrada y con un tamaño ajustado a la pantalla.
 4. El servidor valida precios, stock de productos y stock de adiciones.
 5. Si todo está bien:
    - Se crea el ticket.

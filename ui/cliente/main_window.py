@@ -315,7 +315,24 @@ class ClientWindow(QMainWindow):
         dialog = PaymentDialog(self.cart.total, self)
         self._modal_open = True
         try:
-            dialog.showFullScreen()
+            if config.KIOSK_FULLSCREEN:
+                dialog.showFullScreen()
+            else:
+                screen = self.screen() or QApplication.primaryScreen()
+                if screen is not None:
+                    available = screen.availableGeometry()
+                    width = min(1000, max(600, int(available.width() * 0.9)))
+                    height = min(540, max(440, int(available.height() * 0.9)))
+                    width = min(width, available.width())
+                    height = min(height, available.height())
+                    dialog.resize(width, height)
+                    parent_frame = self.frameGeometry()
+                    dialog.move(
+                        parent_frame.center().x() - width // 2,
+                        parent_frame.center().y() - height // 2,
+                    )
+                else:
+                    dialog.resize(900, 680)
             accepted = dialog.exec() == QDialog.Accepted
         finally:
             self._modal_open = False
