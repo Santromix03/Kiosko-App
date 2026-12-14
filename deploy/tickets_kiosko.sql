@@ -2,26 +2,33 @@
 -- Tickets del kiosco: listar los pedidos del día y cancelarlos
 -- Ejecutar UNA vez en Supabase -> SQL Editor (es seguro repetirlo).
 --
--- Crea tres funciones:
+-- Crea cuatro funciones:
 --   public.get_today_tickets()
 --       Devuelve los pedidos de HOY (hora de Colombia) con sus productos,
---       adiciones y observaciones, en el mismo formato que usa el panel.
---       Así el kiosco no necesita permisos para leer las tablas de ventas.
+--       adiciones, observaciones y método de pago, en el mismo formato que
+--       usa el panel. Así el kiosco no necesita permisos para leer las
+--       tablas de ventas.
 --   public.save_order_notes(p_ticket_number bigint, p_notes jsonb)
 --       Guarda las observaciones de cada línea del pedido recién creado
 --       (para que la reimpresión desde Tickets también las muestre).
+--   public.save_order_payment(p_ticket_number bigint, p_method text)
+--       Guarda el método de pago del pedido (Efectivo, Nequi, Llave o
+--       Bancolombia) para reportes y reimpresión.
 --   public.cancel_ticket(p_order_id bigint)
 --       Cancela un pedido de HOY: devuelve el stock de las adiciones y de
 --       los productos con stock directo, y borra el ticket. Todo en una
 --       sola transacción (si algo falla, no se borra nada).
 --
--- Las tres solo las pueden usar administradores o empleados activos (los
+-- Las cuatro solo las pueden usar administradores o empleados activos (los
 -- mismos que entran al kiosco con su cuenta). La clave anónima no puede.
 -- =====================================================================
 
--- ---------- 0) Observaciones por producto ----------
+-- ---------- 0) Observaciones y método de pago ----------
 -- La app guarda aquí lo que el cliente escribe en «Añadir observación».
 alter table public.order_items add column if not exists note text;
+
+-- Efectivo, Nequi, Llave o Bancolombia.
+alter table public.orders add column if not exists payment_method text;
 
 -- ---------- 1) Pedidos de hoy ----------
 create or replace function public.get_today_tickets()
@@ -47,6 +54,7 @@ begin
                'ticket_number', o.ticket_number,
                'created_at', o.created_at,
                'total', o.total,
+               'payment_method', coalesce(o.payment_method, ''),
                'items', coalesce((
                  select jsonb_agg(
                           jsonb_build_object(
@@ -133,6 +141,45 @@ begin
 end;
 $$;
 
+-- ---------- 2b) Guardar el método de pago ----------
+create or replace function public.save_order_payment(
+  p_ticket_number bigint,
+  p_method text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_order bigint;
+  v_method text := trim(coalesce(p_method, ''));
+begin
+  if coalesce(public.my_role(), 'ninguno') not in ('admin', 'employee') then
+    raise exception 'Solo un empleado activo puede guardar el método de pago';
+  end if;
+
+  if v_method not in ('Efectivo', 'Nequi', 'Llave', 'Bancolombia') then
+    raise exception 'Método de pago inválido: %', p_method;
+  end if;
+
+  select id into v_order
+    from public.orders
+   where ticket_number = p_ticket_number
+     and order_date = (now() at time zone 'America/Bogota')::date
+   order by created_at desc
+   limit 1;
+
+  if v_order is null then
+    return;                     -- el ticket ya salió impreso con el dato
+  end if;
+
+  update public.orders
+     set payment_method = v_method
+   where id = v_order;
+end;
+$$;
+
 -- ---------- 3) Cancelar un pedido de hoy ----------
 create or replace function public.cancel_ticket(p_order_id bigint)
 returns jsonb
@@ -215,6 +262,9 @@ grant execute on function public.get_today_tickets() to authenticated;
 
 revoke all on function public.save_order_notes(bigint, jsonb) from public, anon;
 grant execute on function public.save_order_notes(bigint, jsonb) to authenticated;
+
+revoke all on function public.save_order_payment(bigint, text) from public, anon;
+grant execute on function public.save_order_payment(bigint, text) to authenticated;
 
 revoke all on function public.cancel_ticket(bigint) from public, anon;
 grant execute on function public.cancel_ticket(bigint) to authenticated;

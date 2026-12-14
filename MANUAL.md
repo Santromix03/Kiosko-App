@@ -4,7 +4,7 @@
 
 | Dato | Valor |
 |---|---|
-| Versión del sistema | **1.8.2** |
+| Versión del sistema | **1.8.3** |
 | Fecha de actualización | 13 de diciembre de 2026 |
 | Aplicación del kiosco | Python + PySide6 (Raspberry Pi) |
 | Base de datos | Supabase (PostgreSQL) |
@@ -198,7 +198,7 @@ sudo usermod -aG bluetooth $USER
 3. Descomprímelo:
 
 ```bash
-tar -xzf Kiosko-v1.8.2-linux-arm64.tar.gz
+tar -xzf Kiosko-v1.8.3-linux-arm64.tar.gz
 ```
 
 ### 5.3 Ejecutar el instalador
@@ -206,7 +206,7 @@ tar -xzf Kiosko-v1.8.2-linux-arm64.tar.gz
 Entra a la carpeta descomprimida y ejecuta:
 
 ```bash
-cd Kiosko-v1.8.2-linux-arm64
+cd Kiosko-v1.8.3-linux-arm64
 chmod +x instalar_pi.sh
 ./instalar_pi.sh
 ```
@@ -232,8 +232,8 @@ La estructura final queda así:
 ├── tickets/
 ├── logs/
 ├── releases/
-│   └── v1.8.2/          ← app instalada
-├── current -> releases/v1.8.2
+│   └── v1.8.3/          ← app instalada
+├── current -> releases/v1.8.3
 └── staging/
 ```
 
@@ -456,6 +456,8 @@ Permite:
 2. Escribe el correo y la contraseña con el teclado táctil.
 3. Pulsa **Entrar**.
 
+> En el campo de la contraseña hay un **ojo**: tócalo para **ver** lo que escribiste y vuelve a tocarlo para **ocultarlo**. Así se evitan errores de digitación en la pantalla táctil.
+
 Al entrar:
 
 - Se abre el turno del empleado automáticamente.
@@ -527,12 +529,22 @@ Los cambios de cantidad se reflejan de inmediato en el carrito.
 ### 8.7 Confirmar el pedido
 
 1. Pulsa **Confirmar pedido**.
-2. El servidor valida precios, stock de productos y stock de adiciones.
-3. Si todo está bien:
+2. Aparece la pantalla **¿Cómo vas a pagar?** con el total del pedido.
+3. Elige el método de pago:
+   - **Efectivo**
+   - **Nequi**
+   - **Llave**
+   - **Bancolombia**
+
+   El botón **Confirmar pedido** se habilita al elegir un método. Si no eliges ninguno, el pedido no se crea. La **X** o **Volver al menú** cancelan la confirmación y dejan el carrito intacto.
+4. El servidor valida precios, stock de productos y stock de adiciones.
+5. Si todo está bien:
    - Se crea el ticket.
-   - Se imprime.
+   - Se imprime, con la línea **`Pago: <método>`**.
    - Aparece el número de pedido en pantalla.
-4. Si algo falla, se muestra el motivo y el pedido no se crea.
+6. Si algo falla, se muestra el motivo y el pedido no se crea.
+
+> El método de pago se guarda junto al pedido para la pantalla Tickets y la reimpresión. Si la migración `supabase/migrations/add_payment_method.sql` aún no está aplicada, el pedido y la impresión funcionan igual; solo el método no queda guardado en la base de datos.
 
 > Aunque la impresora falle, **el pedido ya quedó creado**. La pantalla muestra el número para que el cajero lo registre.
 
@@ -545,6 +557,7 @@ La pantalla muestra:
 - Número de ticket.
 - Hora.
 - Total.
+- **Método de pago** (Efectivo, Nequi, Llave o Bancolombia).
 - Resumen de productos, adiciones y observaciones.
 - Botones **Imprimir** y **Cancelar**.
 
@@ -556,7 +569,7 @@ La lista se actualiza sola cada **25 segundos** o con **Actualizar**.
 2. La app genera de nuevo la imagen y la envía a la impresora.
 3. Espera el mensaje *Ticket reimpreso*.
 
-La reimpresión incluye las **categorías** si el SQL `deploy/tickets_kiosko.sql` está actualizado en Supabase.
+La reimpresión incluye las **categorías** y el **método de pago** si el SQL `deploy/tickets_kiosko.sql` (o la migración `supabase/migrations/add_payment_method.sql`) está aplicado en Supabase.
 
 #### Cancelar
 
@@ -923,7 +936,7 @@ Cierra la app antes (panel oculto → **Salir del kiosco**) y vuelve a abrirla.
 
 - **Antes de que lo descarguen:** bórralo de GitHub Releases o márcalo como *Pre-release* (con `AUTO_UPDATE_PRERELEASE=false`).
 - **Si ya se descargó y no arranca:** el rollback automático vuelve a la versión anterior y bloquea esa versión.
-- **Si ya arrancó pero funciona mal:** publica un release nuevo con el arreglo (ej. `v1.8.2`) o haz rollback manual y retira el release malo.
+- **Si ya arrancó pero funciona mal:** publica un release nuevo con el arreglo (ej. `v1.8.3`) o haz rollback manual y retira el release malo.
 
 ### 12.6 Logs
 
@@ -1116,6 +1129,7 @@ Kiosko-App/
 | `end_shift()` | Cierra el turno del empleado |
 | `get_today_tickets()` | Lista los pedidos de hoy (SQL del kiosco) |
 | `save_order_notes(...)` | Guarda observaciones para reimpresión |
+| `save_order_payment(...)` | Guarda el método de pago para reimpresión y reportes |
 | `cancel_ticket(p_order_id)` | Cancela un pedido y devuelve stock |
 | `adjust_addon_stock(...)` | Ajusta stock de una adición |
 | `adjust_ingredient_stock(...)` | Ajusta stock de un ingrediente |
@@ -1126,6 +1140,7 @@ Kiosko-App/
 |---|---|
 | Esquema base del proyecto | Una vez, al crear Supabase |
 | `deploy/tickets_kiosko.sql` | Una vez y al actualizar desde versiones anteriores |
+| `supabase/migrations/add_payment_method.sql` | Al actualizar a 1.8.3 (método de pago). El pedido funciona aunque falte |
 | `deploy/menu_godswishes.sql` | Solo si se quiere cargar la carta de ejemplo |
 | Migraciones del panel admin | Según el README de `kiosko-admin` |
 
@@ -1283,4 +1298,4 @@ Pillow
 - **Panel administrativo:** <https://github.com/Santromix03/kiosko-admin>
 - **Responsable:** Santromix03 y el equipo
 
-> Este manual corresponde a la versión **1.8.2**. Si actualizas el sistema, revisa las notas del release por si cambió algún paso de instalación o algún SQL.
+> Este manual corresponde a la versión **1.8.3**. Si actualizas el sistema, revisa las notas del release por si cambió algún paso de instalación o algún SQL.

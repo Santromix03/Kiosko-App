@@ -54,6 +54,7 @@ def render_ticket(
     total: int,
     when: datetime | None = None,
     category_names: dict[int, str] | None = None,
+    payment_method: str = "",
 ) -> Image.Image:
     W = config.PAPER_PX
     s = W / 384                                 # escala para papel de 80 mm
@@ -111,6 +112,8 @@ def render_ticket(
     # --- Fecha y pedido ---
     label_value("Fecha: ", (when or datetime.now()).strftime("%Y-%m-%d %H:%M:%S"), f_norm)
     label_value("Pedido: ", f"#{ticket_number}", f_bold)
+    if (payment_method or "").strip():
+        label_value("Pago: ", payment_method.strip(), f_bold)
 
     # --- Caja PREFACTURA ---
     y += 8

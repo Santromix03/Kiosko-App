@@ -4,8 +4,8 @@ import time
 
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QApplication, QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
-    QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
+    QApplication, QButtonGroup, QDialog, QGridLayout, QHBoxLayout, QLabel,
+    QMainWindow, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
 import config
@@ -27,6 +27,7 @@ from services.update_service import (
 from ui.cliente.addons_dialog import AddonsDialog
 from ui.cliente.cart_detail_dialog import CartDetailDialog
 from ui.cliente.cart_panel import CartPanel
+from ui.cliente.payment_dialog import PaymentDialog
 from ui.cliente.ticket_dialog import TicketDialog
 from ui.cliente.tickets_dialog import TicketsDialog
 from ui.common.widgets import CategoryButton, DragScroll, ProductCard
@@ -301,6 +302,22 @@ class ClientWindow(QMainWindow):
             self.cart_panel.refresh()
 
     def _confirm_order(self):
+        if self.cart.is_empty or self._confirming_order:
+            return
+
+        # Primero el método de pago: sin elegirlo no se crea el pedido.
+        dialog = PaymentDialog(self.cart.total, self)
+        self._modal_open = True
+        try:
+            dialog.showFullScreen()
+            accepted = dialog.exec() == QDialog.Accepted
+        finally:
+            self._modal_open = False
+            self._last_interaction_at = time.monotonic()
+        method = dialog.method
+        if not accepted or not method:
+            return
+
         # Copia de lo que se está pidiendo, para armar el ticket después
         self._confirming_order = True
         self._snapshot = [
@@ -308,7 +325,10 @@ class ClientWindow(QMainWindow):
         ]
         self.centralWidget().setEnabled(False)   
         self.cart_panel.set_busy(True)
-        run_async(create_order, self._on_order_ok, self._on_order_error, self.cart)
+        run_async(
+            create_order, self._on_order_ok, self._on_order_error,
+            self.cart, method,
+        )
 
     def _on_order_ok(self, result):
         items = self._snapshot
@@ -320,6 +340,7 @@ class ClientWindow(QMainWindow):
         image = render_ticket(
             result.ticket_number, items, result.total,
             category_names=self._category_names,
+            payment_method=result.payment_method,
         )
         self._last_ticket = result.ticket_number
         run_async(print_ticket, self._on_printed, self._on_print_error, image)

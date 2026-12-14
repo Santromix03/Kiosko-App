@@ -1,12 +1,79 @@
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import QPointF, QSize, Qt
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QDialog, QFrame, QLabel, QLineEdit, QPushButton, QVBoxLayout,
+    QApplication, QDialog, QFrame, QLabel, QLineEdit, QPushButton, QToolButton,
+    QVBoxLayout,
 )
 
 import config
 from core.workers import run_async
 from services import auth_service
+
+EYE_IDLE = "#8A8A8A"
+EYE_ON = "#C21A1F"
+
+
+def _eye_icon(visible: bool) -> QIcon:
+    """Dibuja un ojo abierto (contraseña visible) o tachado (oculta)."""
+    pixmap = QPixmap(48, 48)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing, True)
+
+    color = QColor(EYE_ON if visible else EYE_IDLE)
+    pen = QPen(color, 3.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    painter.setPen(pen)
+
+    outline = QPainterPath(QPointF(5, 24))
+    outline.cubicTo(14, 8, 34, 8, 43, 24)
+    outline.cubicTo(34, 40, 14, 40, 5, 24)
+    painter.drawPath(outline)
+
+    if visible:
+        painter.setBrush(color)
+        painter.setPen(Qt.NoPen)
+        painter.drawEllipse(QPointF(24, 24), 6.5, 6.5)
+    else:
+        painter.setPen(QPen(color, 4.0, Qt.SolidLine, Qt.RoundCap))
+        painter.drawLine(QPointF(11, 11), QPointF(37, 37))
+
+    painter.end()
+    return QIcon(pixmap)
+
+
+class PasswordInput(QLineEdit):
+    """Campo de contraseña con un ojo para mostrarla u ocultarla."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setEchoMode(QLineEdit.Password)
+        self.setTextMargins(0, 0, 38, 0)
+
+        self.reveal = QToolButton(self)
+        self.reveal.setObjectName("EyeButton")
+        self.reveal.setCheckable(True)
+        self.reveal.setCursor(Qt.PointingHandCursor)
+        self.reveal.setFocusPolicy(Qt.NoFocus)
+        self.reveal.setFixedSize(34, 34)
+        self.reveal.setIconSize(QSize(23, 23))
+        self.reveal.setIcon(_eye_icon(False))
+        self.reveal.setToolTip("Mostrar contraseña")
+        self.reveal.clicked.connect(self._toggle)
+
+    def _toggle(self):
+        visible = self.reveal.isChecked()
+        self.setEchoMode(QLineEdit.Normal if visible else QLineEdit.Password)
+        self.reveal.setIcon(_eye_icon(visible))
+        self.reveal.setToolTip(
+            "Ocultar contraseña" if visible else "Mostrar contraseña"
+        )
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.reveal.move(
+            self.width() - self.reveal.width() - 5,
+            (self.height() - self.reveal.height()) // 2,
+        )
 
 
 class LoginDialog(QDialog):
@@ -58,10 +125,9 @@ class LoginDialog(QDialog):
         self.email.setClearButtonEnabled(True)
         layout.addWidget(self.email)
 
-        self.password = QLineEdit()
+        self.password = PasswordInput()
         self.password.setObjectName("LoginInput")
         self.password.setPlaceholderText("Contraseña")
-        self.password.setEchoMode(QLineEdit.Password)
         layout.addWidget(self.password)
         self.password.returnPressed.connect(self._submit)
         self.email.returnPressed.connect(self.password.setFocus)

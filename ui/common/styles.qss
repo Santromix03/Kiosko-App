@@ -19,6 +19,7 @@ QWidget { background: #FFFFFF; color: #2B2B2B; font-family: "Poppins"; font-size
 
 /* Pantalla de tickets del día */
 #TicketsDialog { background: #FFFFFF; }
+#TicketPayment { color: #C21A1F; font-size: 12px; font-weight: bold; }
 #TicketsTitle {
     font-family: "Playfair Display"; font-size: 20px; font-weight: bold;
     color: #C21A1F; padding: 0 4px;
@@ -209,11 +210,35 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
     padding: 7px 10px; font-size: 13px; margin: 1px 0;
 }
 #LoginError { color: #C21A1F; font-size: 11px; padding: 2px; }
+#EyeButton {
+    background: transparent; border: none; padding: 0;
+}
+#EyeButton:hover { background: #F6DADB; border-radius: 17px; }
+#EyeButton:pressed { background: #EED0D2; border-radius: 17px; }
 #LoginClose {
     background: transparent; border: none; color: #9A9A9A;
     font-size: 12px; padding: 4px; margin-top: 2px;
 }
 #LoginClose:hover { color: #C21A1F; }
+
+/* Elección del método de pago antes de confirmar */
+#PaymentDialog { background: #FAF6F5; }
+#PaymentDialog QLabel { background: transparent; }
+#PaymentTitle {
+    font-family: "Playfair Display"; font-size: 22px; font-weight: bold;
+    color: #C21A1F;
+}
+#PaymentSub { color: #6B6B6B; font-size: 13px; }
+#PaymentOption {
+    background: #FFFFFF; color: #C21A1F; border: 2px solid #E8C9CB;
+    border-radius: 14px; font-size: 17px; font-weight: bold;
+}
+#PaymentOption:hover { border-color: #C21A1F; }
+#PaymentOption:checked {
+    background: #C21A1F; color: #FFFFFF; border-color: #C21A1F;
+}
+#PaymentTotalLabel { color: #6B6B6B; font-size: 13px; }
+#PaymentTotal { color: #2B2B2B; font-size: 22px; font-weight: bold; }
 
 /* Teclado táctil propio */
 #TouchKeyboard { background: transparent; }

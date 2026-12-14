@@ -58,6 +58,7 @@ class Ticket:
     created_at: datetime
     total: int
     items: tuple[TicketItem, ...] = ()
+    payment_method: str = ""
 
     @property
     def time_label(self) -> str:
@@ -120,6 +121,7 @@ def _tickets_from_payload(data) -> list[Ticket]:
                 created_at=_parse_when(o.get("created_at")),
                 total=int(o.get("total") or 0),
                 items=tuple(items),
+                payment_method=(o.get("payment_method") or "").strip(),
             )
         )
     return tickets
@@ -172,6 +174,14 @@ def save_order_notes(ticket_number: int, items) -> None:
     ).execute()
 
 
+def save_order_payment(ticket_number: int, method: str) -> None:
+    """Guarda el método de pago del pedido (para reportes y reimpresión)."""
+    get_client().rpc(
+        "save_order_payment",
+        {"p_ticket_number": ticket_number, "p_method": method},
+    ).execute()
+
+
 def reprint_ticket(ticket: Ticket) -> None:
     """Vuelve a imprimir un ticket con la misma imagen que el original."""
     lineas = [
@@ -191,5 +201,6 @@ def reprint_ticket(ticket: Ticket) -> None:
         lineas,
         ticket.total,
         when=ticket.created_at.astimezone(BOGOTA),
+        payment_method=ticket.payment_method,
     )
     print_ticket(imagen)

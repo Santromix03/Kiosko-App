@@ -72,6 +72,10 @@ class TicketRow(QFrame):
         info = QVBoxLayout()
         info.setSpacing(4)
         info.addLayout(head)
+        if ticket.payment_method:
+            payment = QLabel(f"Pago: {ticket.payment_method}")
+            payment.setObjectName("TicketPayment")
+            info.addWidget(payment)
         info.addWidget(items)
         info.addStretch()
 
