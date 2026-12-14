@@ -193,11 +193,13 @@ done
 ok "Accesos apuntando a \$HOME/Kiosko/current/Kiosko"
 
 # ---- 5) Bluetooth -------------------------------------------------------------
-if id -nG "$USER" 2>/dev/null | grep -qw bluetooth; then
+# `set -u` + entornos sin USER (cron, algunos terminales) romperían el cierre.
+CURRENT_USER="${USER:-$(id -un 2>/dev/null || whoami)}"
+if id -nG "$CURRENT_USER" 2>/dev/null | grep -qw bluetooth; then
     ok "Tu usuario pertenece al grupo 'bluetooth'"
 else
     warn "Tu usuario NO está en el grupo 'bluetooth'. Ejecuta:"
-    echo   -e "       ${AMAR}sudo usermod -aG bluetooth $USER${NORM}"
+    echo   -e "       ${AMAR}sudo usermod -aG bluetooth $CURRENT_USER${NORM}"
     warn   "…y reinicia. Sin eso la impresora Bluetooth puede no conectar."
 fi
 
