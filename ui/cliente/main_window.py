@@ -1,7 +1,10 @@
 
-from PySide6.QtCore import Qt, QTimer, Signal
+import os
+import time
+
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
+    QApplication, QButtonGroup, QGridLayout, QHBoxLayout, QLabel, QMainWindow,
     QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
 
@@ -14,6 +17,13 @@ from services.image_cache import download_image
 from services.order_service import create_order
 from services.printer_service import print_ticket
 from services.ticket_renderer import render_ticket
+from services.update_applier import can_apply_updates, launch_updater_worker, mark_startup_healthy
+from services.update_service import (
+    check_and_prepare_update,
+    check_for_update,
+    get_valid_pending_update,
+    is_within_update_window,
+)
 from ui.cliente.addons_dialog import AddonsDialog
 from ui.cliente.cart_detail_dialog import CartDetailDialog
 from ui.cliente.cart_panel import CartPanel
@@ -70,14 +80,34 @@ class ClientWindow(QMainWindow):
         self.addons = []
         self._category_names: dict[int, str] = {}
         self._modal_open = False
+        self._confirming_order = False
         self._current_category = None
         self._refreshing = False
+        self._checking_update = False
+        self._applying_update = False
+        self._last_interaction_at = time.monotonic()
         self._build_ui()
         run_async(_fetch_menu, self._on_loaded, self._on_error)
 
+        app = QApplication.instance()
+        if app is not None:
+            app.installEventFilter(self)
+
         self.refresh_timer = QTimer(self)
         self.refresh_timer.timeout.connect(self._refresh_menu)
-        self.refresh_timer.start(15000)  
+        self.refresh_timer.start(15000)
+
+        QTimer.singleShot(2000, mark_startup_healthy)
+
+        if config.AUTO_UPDATE_ENABLED:
+            QTimer.singleShot(5000, self._check_updates)
+            self.update_timer = QTimer(self)
+            self.update_timer.timeout.connect(self._check_updates)
+            self.update_timer.start(config.AUTO_UPDATE_INTERVAL_HOURS * 3600 * 1000)
+
+            self.apply_timer = QTimer(self)
+            self.apply_timer.timeout.connect(self._try_apply_pending_update)
+            self.apply_timer.start(30000)
 
     def _build_ui(self):
         central = QWidget()
@@ -272,6 +302,7 @@ class ClientWindow(QMainWindow):
 
     def _confirm_order(self):
         # Copia de lo que se está pidiendo, para armar el ticket después
+        self._confirming_order = True
         self._snapshot = [
             CartItem(i.product, i.quantity, i.addons, i.note) for i in self.cart.items
         ]
@@ -305,9 +336,15 @@ class ClientWindow(QMainWindow):
     def _show_ticket(self, printed, error=None):
         if printed:
             error = None
-        TicketDialog(self._last_ticket, printed, error=error or getattr(self, "_print_error", None),
-                     parent=self).exec()
-        self._print_error = None
+        self._modal_open = True
+        try:
+            TicketDialog(self._last_ticket, printed, error=error or getattr(self, "_print_error", None),
+                         parent=self).exec()
+        finally:
+            self._print_error = None
+            self._modal_open = False
+            self._confirming_order = False
+            self._last_interaction_at = time.monotonic()
 
     # --- tickets del día (imprimir de nuevo / cancelar) ---
     def _open_tickets(self):
@@ -329,6 +366,7 @@ class ClientWindow(QMainWindow):
             self._modal_open = False
 
     def _on_order_error(self, message):
+        self._confirming_order = False
         self.cart_panel.set_busy(False)
         self.centralWidget().setEnabled(True)
         QMessageBox.warning(self, "Error", f"No se pudo enviar el pedido:\n{message}")
@@ -358,3 +396,53 @@ class ClientWindow(QMainWindow):
 
     def _on_refresh_error(self, message):
         self._refreshing = False   # se reintenta en el próximo ciclo
+
+    # --- comprobación, preparación y aplicación silenciosa de actualizaciones ---
+    def _check_updates(self):
+        if self._checking_update or self._applying_update:
+            return
+        self._checking_update = True
+        fn = check_and_prepare_update if config.FROZEN else check_for_update
+        run_async(fn, self._on_update_checked, self._on_update_check_error)
+
+    def _on_update_checked(self, _result):
+        self._checking_update = False
+
+    def _on_update_check_error(self, _message):
+        self._checking_update = False
+
+    def eventFilter(self, watched, event):
+        if event.type() in (QEvent.MouseButtonPress, QEvent.TouchBegin, QEvent.KeyPress):
+            self._last_interaction_at = time.monotonic()
+        return super().eventFilter(watched, event)
+
+    def closeEvent(self, event):
+        app = QApplication.instance()
+        if app is not None:
+            app.removeEventFilter(self)
+        super().closeEvent(event)
+
+    def _can_apply_update_now(self) -> bool:
+        if self._applying_update or self._checking_update:
+            return False
+        if self._modal_open or self._confirming_order or not self.cart.is_empty:
+            return False
+        if (time.monotonic() - self._last_interaction_at) < config.AUTO_UPDATE_IDLE_MINUTES * 60:
+            return False
+        if not is_within_update_window(config.AUTO_UPDATE_WINDOW):
+            return False
+        return can_apply_updates()[0]
+
+    def _try_apply_pending_update(self):
+        if not self._can_apply_update_now():
+            return
+        pending = get_valid_pending_update()
+        if not pending:
+            return
+        self._applying_update = True
+        if launch_updater_worker(os.getpid(), pending):
+            app = QApplication.instance()
+            if app is not None:
+                app.quit()
+        else:
+            self._applying_update = False

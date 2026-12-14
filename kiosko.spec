@@ -1,5 +1,6 @@
 # Construir con:  pyinstaller kiosko.spec --clean --noconfirm
 import importlib.util
+from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_all
 
@@ -7,6 +8,8 @@ from PyInstaller.utils.hooks import collect_all
 CONSOLE = True
 
 datas = [('assets', 'assets'), ('ui/common/styles.qss', 'ui/common'), ('MANUAL.md', '.'), ('MANUAL.pdf', '.')]
+if Path('VERSION').exists():
+    datas.append(('VERSION', '.'))
 binaries = []
 hiddenimports = []
 

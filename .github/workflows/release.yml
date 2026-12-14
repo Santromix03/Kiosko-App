@@ -47,6 +47,19 @@ jobs:
           python3 -m pip install --upgrade pip
           python3 -m pip install -r requirements.txt pyinstaller
 
+      - name: Incrustar versión del release
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            RAW_TAG="${GITHUB_REF_NAME}"
+          else
+            RAW_TAG="v0.0.0-dev"
+          fi
+          CLEAN_VER="${RAW_TAG#v}"
+          echo "APP_VERSION = '${CLEAN_VER}'" > core/_build_version.py
+          echo "${CLEAN_VER}" > VERSION
+          echo "Versión incrustada: ${CLEAN_VER}"
+
       - name: Construir
         run: pyinstaller kiosko.spec --clean --noconfirm
 
@@ -54,7 +67,11 @@ jobs:
         shell: bash
         run: |
           cp .env.example dist/Kiosko/.env.example
-          NAME="Kiosko-${GITHUB_REF_NAME}-${{ matrix.target }}"
+          TAG_LABEL="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF}" != refs/tags/* ]]; then
+            TAG_LABEL="v0.0.0-dev"
+          fi
+          NAME="Kiosko-${TAG_LABEL}-${{ matrix.target }}"
           mv dist/Kiosko "dist/${NAME}"
           cd dist
           if [ "$RUNNER_OS" = "Windows" ]; then
@@ -79,6 +96,13 @@ jobs:
         with:
           path: artifacts
           merge-multiple: true
+
+      - name: Generar SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd artifacts
+          sha256sum Kiosko-*.zip Kiosko-*.tar.gz > SHA256SUMS.txt
+          cat SHA256SUMS.txt
 
       - uses: softprops/action-gh-release@v2
         with:

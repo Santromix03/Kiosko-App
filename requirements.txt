@@ -2,4 +2,5 @@ PySide6
 supabase
 python-dotenv
 Pillow
+httpx
 # python-escpos  

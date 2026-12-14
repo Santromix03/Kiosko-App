@@ -47,7 +47,8 @@ def _log_error(text: str) -> None:
     """Deja rastro del error en kiosko.log (junto al ejecutable) para depurar en la Pi."""
     try:
         import config
-        log = config.BASE_DIR / "kiosko.log"
+        config.LOGS_DIR.mkdir(parents=True, exist_ok=True)
+        log = config.LOGS_DIR / "kiosko.log"
         with open(log, "a", encoding="utf-8") as f:
             f.write(f"\n[{datetime.now():%Y-%m-%d %H:%M:%S}]\n{text}\n")
     except Exception:

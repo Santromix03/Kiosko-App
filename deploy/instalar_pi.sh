@@ -3,14 +3,14 @@
 # ║  CAFEMAFE KIOSKO — instalador para Raspberry Pi              ║
 # ║                                                              ║
 # ║  Uso:                                                        ║
-# ║    ./instalar_pi.sh [carpeta_del_release]                    ║
+# ║    ./instalar_pi.sh [archivo.tar.gz | carpeta_del_release]   ║
 # ║    ./instalar_pi.sh --desinstalar                            ║
 # ║                                                              ║
 # ║  Qué hace:                                                   ║
-# ║   1. Copia la app del release a ~/Kiosko                     ║
-# ║   2. Prepara el .env (y activa pantalla completa)            ║
-# ║   3. Crea el lanzador que mantiene la pantalla encendida     ║
-# ║   4. Registra la app para abrir sola al encender la Pi       ║
+# ║   1. Instala el release en $HOME/Kiosko/releases/<tag>       ║
+# ║   2. Apunta $HOME/Kiosko/current de forma atómica            ║
+# ║   3. Respeta .env, cache/, tickets/ y logs/ en $HOME/Kiosko  ║
+# ║   4. Crea el lanzador y accesos directos (sin usar sudo)     ║
 # ║   5. Verifica el grupo bluetooth para la impresora           ║
 # ╚══════════════════════════════════════════════════════════════╝
 set -euo pipefail
@@ -41,7 +41,7 @@ if [[ "${1:-}" == "--desinstalar" ]]; then
         cp "$HOME/Kiosko/.env" "$HOME/kiosko.env.bak"
         ok "Guardé una copia de tu .env en $HOME/kiosko.env.bak"
     fi
-    rm -rf "$HOME/Kiosko" "$HOME/.config/autostart/kiosko.desktop"
+    rm -rf "$HOME/Kiosko" "$HOME/.config/autostart/kiosko.desktop" "$HOME/Desktop/kiosko.desktop" "$HOME/Escritorio/kiosko.desktop"
     ok "Kiosco desinstalado"
     exit 0
 fi
@@ -50,37 +50,75 @@ fi
 [[ $EUID -eq 0 ]] && die "No lo corras como root/sudo: se instala en tu carpeta personal."
 
 SRC="${1:-$PWD/Kiosko}"
-[ -d "$SRC" ] || die "No encuentro el release. Descomprime Kiosko-vX.Y.Z-linux-arm64.tar.gz y ejecuta:
-       ./instalar_pi.sh /ruta/carpeta/descomprimida"
-
 APP_DIR="$HOME/Kiosko"
+RELEASES_DIR="$APP_DIR/releases"
 banner
 info "Origen del release: $SRC"
 echo
 
-# ---- 1) Copiar la app --------------------------------------------------------
-info "Copiando la aplicación a $APP_DIR…"
-mkdir -p "$APP_DIR"
-cp -a "$SRC"/. "$APP_DIR"/
-chmod +x "$APP_DIR/Kiosko" 2>/dev/null || true
-ok "Aplicación instalada en $APP_DIR"
+mkdir -p "$RELEASES_DIR" "$APP_DIR/cache" "$APP_DIR/tickets" "$APP_DIR/logs" "$APP_DIR/staging"
+
+# ---- 1) Desempaquetar / copiar en $HOME/Kiosko/releases/<tag> ----------------
+if [ -f "$SRC" ]; then
+    TMP_DIR="$(mktemp -d)"
+    trap 'rm -rf "$TMP_DIR"' EXIT
+    tar -xzf "$SRC" -C "$TMP_DIR"
+    UNPACKED="$(find "$TMP_DIR" -mindepth 1 -maxdepth 1 -type d | head -n 1)"
+    [ -n "$UNPACKED" ] || die "El archivo $SRC no contiene una carpeta raíz."
+    TAG="$(basename "$UNPACKED" | sed -E 's/^Kiosko-(v[^-]+)-.*$/\1/')"
+    [ -z "$TAG" ] && TAG="$(basename "$UNPACKED")"
+    DEST="$RELEASES_DIR/$TAG"
+    rm -rf "$DEST"
+    mv "$UNPACKED" "$DEST"
+elif [ -d "$SRC" ]; then
+    TAG="$(basename "$SRC" | sed -E 's/^Kiosko-(v[^-]+)-.*$/\1/')"
+    [ -z "$TAG" ] && TAG="$(basename "$SRC")"
+    if [ "$TAG" = "Kiosko" ] && [ -f "$SRC/VERSION" ]; then
+        TAG="v$(tr -d '[:space:]' < "$SRC/VERSION")"
+    fi
+    DEST="$RELEASES_DIR/$TAG"
+    rm -rf "$DEST"
+    cp -a "$SRC" "$DEST"
+else
+    die "No encuentro el release '$SRC'. Pasa el .tar.gz o la carpeta descomprimida:
+       ./instalar_pi.sh ~/Descargas/Kiosko-vX.Y.Z-linux-arm64.tar.gz"
+fi
+
+[ -f "$DEST/Kiosko" ] || die "La carpeta instalada ($DEST) no contiene el binario Kiosko."
+chmod +x "$DEST/Kiosko"
+
+# Si venías de una instalación plana antigua en $HOME/Kiosko/Kiosko, limpia los binarios viejos del raíz
+rm -rf "$APP_DIR/_internal" "$APP_DIR/Kiosko" "$APP_DIR/MANUAL.md" "$APP_DIR/MANUAL.pdf" 2>/dev/null || true
+
+# Nunca dejar un .env dentro de la carpeta de versión
+if [ -f "$DEST/.env" ] && [ ! -f "$APP_DIR/.env" ]; then
+    mv "$DEST/.env" "$APP_DIR/.env"
+else
+    rm -f "$DEST/.env"
+fi
+
+ln -sfn "releases/$TAG" "$APP_DIR/current"
+ok "Release $TAG instalado en $DEST (current -> releases/$TAG)"
 
 # ---- 2) .env -----------------------------------------------------------------
 if [ ! -f "$APP_DIR/.env" ]; then
-    cp "$APP_DIR/.env.example" "$APP_DIR/.env"
+    if [ -f "$DEST/.env.example" ]; then
+        cp "$DEST/.env.example" "$APP_DIR/.env"
+    fi
     warn "Se creó $APP_DIR/.env desde la plantilla: ábrelo y pon tus claves de Supabase."
     warn "Las credenciales de la impresora las pones luego en el panel oculto de la app."
 else
-    ok ".env ya existe, se respeta tal cual"
+    ok ".env ya existe en $APP_DIR/.env, se respeta tal cual"
 fi
 grep -q '^KIOSK_FULLSCREEN=' "$APP_DIR/.env" 2>/dev/null || \
     echo "KIOSK_FULLSCREEN=1" >> "$APP_DIR/.env"
 
-# ---- 3) Lanzador (pantalla completa + pantalla siempre encendida) -------------
+# ---- 3) Lanzador (usa $HOME/Kiosko/current/Kiosko + pantalla encendida) ------
 info "Creando lanzador…"
-cat > "$APP_DIR/iniciar_kiosko.sh" <<EOF
+cat > "$APP_DIR/iniciar_kiosko.sh" <<'EOF'
 #!/usr/bin/env bash
 # Lanzador del kiosco (generado por instalar_pi.sh)
+APP_DIR="$HOME/Kiosko"
 cd "$APP_DIR"
 export KIOSK_FULLSCREEN=1
 
@@ -90,24 +128,38 @@ xset s noblank    2>/dev/null || true
 xset -dpms        2>/dev/null || true
 
 # registro de salida para depurar si algo raro pasa
-exec ./Kiosko >> "$HOME/kiosko_salida.log" 2>&1
+exec "$APP_DIR/current/Kiosko" >> "$HOME/kiosko_salida.log" 2>&1
 EOF
 chmod +x "$APP_DIR/iniciar_kiosko.sh"
 ok "Lanzador en $APP_DIR/iniciar_kiosko.sh"
 
-# ---- 4) Arranque automático al encender ---------------------------------------
-info "Configurando arranque automático al encender la Pi…"
+# ---- 4) Arranque automático y acceso directo ---------------------------------
+info "Configurando arranque automático y acceso directo…"
 mkdir -p "$HOME/.config/autostart"
-cat > "$HOME/.config/autostart/kiosko.desktop" <<EOF
+cat > "$HOME/.config/autostart/kiosko.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Kiosko Cafemafe
 Comment=Kiosco de pedidos (arranque automático)
-Exec=$APP_DIR/iniciar_kiosko.sh
+Exec=sh -c 'exec "$HOME/Kiosko/iniciar_kiosko.sh"'
 Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF
-ok "La app abrirá sola al encender (pantalla completa)"
+
+for DESK in "$HOME/Desktop" "$HOME/Escritorio"; do
+    if [ -d "$DESK" ]; then
+        cat > "$DESK/kiosko.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Kiosko Cafemafe
+Comment=Kiosco de pedidos
+Exec=sh -c 'exec "$HOME/Kiosko/current/Kiosko"'
+Terminal=false
+EOF
+        chmod +x "$DESK/kiosko.desktop"
+    fi
+done
+ok "Accesos apuntando a \$HOME/Kiosko/current/Kiosko"
 
 # ---- 5) Bluetooth -------------------------------------------------------------
 if id -nG "$USER" 2>/dev/null | grep -qw bluetooth; then
@@ -125,9 +177,9 @@ ok "Instalación completa"
 echo
 echo    "   1) Edita $APP_DIR/.env con tus claves de Supabase"
 echo    "      (SUPABASE_URL y SUPABASE_ANON_KEY)"
-echo    "   2) Reinicia la Pi: la app abre sola, en pantalla"
-echo    "      completa y pidiendo el login del empleado"
-echo    "   3) Panel oculto (impresora / salir del kiosco):"
+echo    "   2) Reinicia la Pi: la app abre sola desde $APP_DIR/current/Kiosko"
+echo    "   3) Logs de actualización: $APP_DIR/logs/updater.log"
+echo    "   4) Panel oculto (impresora / salir del kiosco):"
 echo    "      mantén presionado el título 2,5 segundos"
 echo
 echo    "   Desinstalar: ./instalar_pi.sh --desinstalar"

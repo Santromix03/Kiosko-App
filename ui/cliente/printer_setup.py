@@ -15,8 +15,8 @@ from services.printer_service import image_to_raster
 
 
 def _write_env(values: dict) -> None:
-    """Reescribe las claves dadas en el .env junto al ejecutable, conservando el resto."""
-    path = config.BASE_DIR / ".env"
+    """Reescribe las claves dadas en el .env persistente, conservando el resto."""
+    path = config.DATA_DIR / ".env"
     lines = []
     if path.exists():
         for line in path.read_text(encoding="utf-8").splitlines():
@@ -77,8 +77,8 @@ def _send_test():
     """Prueba real según el modo elegido: bluetooth o guardar PNG."""
     from services import printer_service
     if config.PRINTER_MODE == "file":
-        out_dir = config.BASE_DIR / "tickets"
-        out_dir.mkdir(exist_ok=True)
+        out_dir = config.TICKETS_DIR
+        out_dir.mkdir(parents=True, exist_ok=True)
         path = out_dir / f"prueba_{datetime.now():%Y%m%d_%H%M%S}.png"
         _test_image().save(path)
         return f"PNG guardado en {path}"

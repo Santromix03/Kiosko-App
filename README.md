@@ -21,7 +21,7 @@
 
 <br>
 
-[Características](#caracteristicas) · [Arquitectura](#arquitectura) · [Cerebro del stock](#stock) · [Instalación](#instalacion) · [Manual del sistema](MANUAL.md) · [PDF](MANUAL.pdf) · [Seguridad](#seguridad) · [Roadmap](#roadmap)
+[Características](#caracteristicas) · [Arquitectura](#arquitectura) · [Cerebro del stock](#stock) · [Actualización automática](#auto-update) · [Instalación](#instalacion) · [Manual del sistema](MANUAL.md) · [PDF](MANUAL.pdf) · [Seguridad](#seguridad) · [Roadmap](#roadmap)
 
 </div>
 
@@ -258,7 +258,12 @@ PRINTER_MODE=file
 | `SUPABASE_ANON_KEY` | Clave **anon** o *publishable*. Nunca la `service_role` |
 | `NOMBRE_LOCAL` | Nombre que aparece en el título y en el ticket |
 | `TICKET_WIDTH` | Columnas del ticket: `32` para papel de 58 mm, `48` para 80 mm |
-| `PRINTER_MODE` | `console` (imprime en la terminal) · `file` (guarda en `tickets/`) · `escpos` (térmica, pendiente) |
+| `PRINTER_MODE` | `file` (guarda en `tickets/`) · `bluetooth` (impresora térmica ESC/POS) |
+| `AUTO_UPDATE_ENABLED` | `true` / `false` — activa o desactiva la actualización automática (por defecto `true`) |
+| `AUTO_UPDATE_INTERVAL_HOURS` | Cada cuántas horas buscar nuevos releases (por defecto `6`) |
+| `AUTO_UPDATE_WINDOW` | Ventana horaria `HH:MM-HH:MM` (ej. `02:00-05:00`). Vacía por defecto = basta la inactividad |
+| `AUTO_UPDATE_IDLE_MINUTES` | Minutos sin interacción y con carrito vacío antes de aplicar (por defecto `10`) |
+| `AUTO_UPDATE_PRERELEASE` | `true` / `false` — aceptar pre-releases (por defecto `false`) |
 
 ### Paso 4: Assets
 
@@ -324,6 +329,86 @@ Kiosko/
 ```
 
 **Regla de oro:** la interfaz **nunca** habla con Supabase directamente. Todo pasa por `services/`, y las llamadas de red corren en hilos aparte.
+
+---
+
+<a id="auto-update"></a>
+## Actualización automática (Raspberry Pi)
+
+Las instalaciones empaquetadas en Linux/Raspberry Pi buscan releases nuevos en GitHub (`Santromix03/Kiosko-App`) en segundo plano, validan su integridad con `SHA256SUMS.txt`, cambian de versión de forma atómica y hacen **rollback automático** si la versión nueva falla al arrancar.
+
+### Estructura en la Pi (`$HOME/Kiosko`)
+
+```text
+$HOME/Kiosko/
+├── .env                  ← configuración del local (nunca se sobrescribe)
+├── cache/                ← imágenes en caché
+├── tickets/              ← tickets en modo file
+├── logs/updater.log      ← registro discreto de actualizaciones
+├── releases/
+│   ├── v1.7.0/           ← versión anterior (respaldo para rollback)
+│   └── v1.8.0/           ← versión nueva
+├── current -> releases/v1.8.0   ← enlace simbólico atómico
+├── staging/              ← descargas temporales y paquetes verificados
+└── update_state.json     ← ETag de GitHub, versión pendiente y versiones fallidas
+```
+
+Los accesos directos del escritorio y del autoarranque apuntan siempre a `$HOME/Kiosko/current/Kiosko`, por lo que siguen funcionando después de cada actualización sin usar `sudo`.
+
+### Cuándo se descarga y cuándo se aplica
+
+1. **Búsqueda y descarga (en segundo plano):** al iniciar y luego cada `AUTO_UPDATE_INTERVAL_HOURS` horas usando `ETag` (`304 Not Modified` no consume cuota de la API de GitHub). Ignora pre-releases salvo que `AUTO_UPDATE_PRERELEASE=true` y nunca baja a una versión igual o menor.
+2. **Verificación obligatoria:** comprueba espacio libre en disco, descarga a `.part` con reintentos y verifica `SHA256SUMS.txt` antes de descomprimir nada en `staging/`.
+3. **Aplicación segura:**
+   - **Nunca** durante un pedido, con el carrito con ítems, con el diálogo de adiciones abierto o mostrando el ticket.
+   - Se aplica al detectar **inactividad** (`AUTO_UPDATE_IDLE_MINUTES` min sin toques y carrito vacío, o en la pantalla de login) **y dentro de `AUTO_UPDATE_WINDOW`** si está configurada (si está vacía, basta la inactividad).
+   - También puede aplicarse **al arrancar** (antes de abrir la interfaz) si quedó una actualización pendiente lista en `staging/` y se cumple la ventana horaria.
+4. **Rollback automático:** tras cambiar `current`, el actualizador espera que la nueva versión confirme arranque sano (`.startup_ok`). Si falla o se cuelga en los primeros 15 segundos, restaura `current` a la versión anterior, relanza la app vieja y anota la versión mala en `failed_versions` para no volver a intentarla.
+
+### Instalación inicial en una Raspberry Pi
+
+Las Pi con versiones anteriores a esta función se actualizan a mano una única vez:
+
+```bash
+chmod +x deploy/instalar_pi.sh
+./deploy/instalar_pi.sh ~/Descargas/Kiosko-vX.Y.Z-linux-arm64.tar.gz
+nano "$HOME/Kiosko/.env"
+```
+
+### Migrar una instalación actual desde `Descargas` sin perder `.env`
+
+Si hoy corres la app desde `~/Descargas/Kiosko-vX.Y.Z-linux-arm64` (donde ya tienes tu `.env`, `cache/` o `tickets/`):
+
+```bash
+mkdir -p "$HOME/Kiosko/releases" "$HOME/Kiosko/cache" "$HOME/Kiosko/tickets" "$HOME/Kiosko/logs"
+cp -a ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/.env "$HOME/Kiosko/.env"
+[ -d ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/cache ] && cp -a ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/cache/. "$HOME/Kiosko/cache/"
+[ -d ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/tickets ] && cp -a ~/Descargas/Kiosko-vX.Y.Z-linux-arm64/tickets/. "$HOME/Kiosko/tickets/"
+
+chmod +x deploy/instalar_pi.sh
+./deploy/instalar_pi.sh ~/Descargas/Kiosko-vNUEVA-linux-arm64.tar.gz
+```
+
+### Rollback manual
+
+```bash
+ls -1 "$HOME/Kiosko/releases"
+ln -sfn releases/vX.Y.Z "$HOME/Kiosko/current"
+```
+
+### ¿Qué pasa si publicas un release malo?
+
+- **Las Pi que aún no lo han descargado:** si lo eliminas en GitHub Releases **o** lo marcas como *Pre-release* (con `AUTO_UPDATE_PRERELEASE=false`), `releases/latest` dejará de devolverlo inmediatamente y las Pi no lo descargarán.
+- **Las Pi que lo descargaron pero no arrancó:** el healthcheck ejecuta **rollback automático** a la versión anterior y mete la versión mala en `failed_versions`.
+- **Las Pi que sí llegaron a arrancar con el release malo:** publica un release nuevo con parche (ej. `v1.8.1` si la mala fue `v1.8.0`) con el arreglo o revertido, y las Pi se actualizarán solas.
+
+### Modos de prueba sin efectos
+
+```bash
+./Kiosko --check-update
+./Kiosko --dry-run-update
+./Kiosko --dry-run-update --api-base http://127.0.0.1:8765
+```
 
 ---
 

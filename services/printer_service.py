@@ -149,8 +149,8 @@ def _send_bluetooth(data: bytes) -> None:
 def print_ticket(img: Image.Image) -> None:
     mode = config.PRINTER_MODE
     if mode == "file":
-        out_dir = config.BASE_DIR / "tickets"
-        out_dir.mkdir(exist_ok=True)
+        out_dir = config.TICKETS_DIR
+        out_dir.mkdir(parents=True, exist_ok=True)
         img.save(out_dir / datetime.now().strftime("ticket_%Y%m%d_%H%M%S.png"))
     elif mode == "bluetooth":
         _send_bluetooth(image_to_raster(img))
